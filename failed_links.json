@@ -178,5 +178,11 @@
         "source": "TeamTalk",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-11-28 18:54:03"
+    },
+    {
+        "link": "https://www.elbalad.news/7197300",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-11-28 19:08:32"
     }
 ]
