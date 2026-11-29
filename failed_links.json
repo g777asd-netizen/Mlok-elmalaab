@@ -208,5 +208,41 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-11-29 15:23:06"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/matias_fernandez_pardo/934589",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-29 18:46:46"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/crystal_palace/17564",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-29 18:46:47"
+    },
+    {
+        "link": "https://www.yardbarker.com/college_football",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-29 18:46:47"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/crystal_palace/17564",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-29 18:46:47"
+    },
+    {
+        "link": "https://www.yardbarker.com/college_football",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-29 18:46:47"
+    },
+    {
+        "link": "https://www.fourfourtwo.com/competition/watch-sunderland-vs-tottenham-hotspur-premier-league-2026-27",
+        "source": "FourFourTwo",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-11-29 19:07:33"
     }
 ]
