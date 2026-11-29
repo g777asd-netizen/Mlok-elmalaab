@@ -190,5 +190,11 @@
         "source": "Arriyadiyah",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-11-28 21:46:34"
+    },
+    {
+        "link": "https://www.bbc.com/sport/football/live/cwdd12qdyrpmt",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-11-29 02:53:42"
     }
 ]
