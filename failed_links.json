@@ -268,5 +268,29 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-11-30 03:12:14"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/904964/إستونيا-تتأهل-إلى-ملحق-المستوى-الثاني",
+        "source": "Arriyadiyah",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-30 10:01:06"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/javascript:;",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-11-30 10:01:06"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/904965/مهاجم-نيوم-يمنح-اليونان-نقاط-صربيا",
+        "source": "Arriyadiyah",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-30 10:01:07"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/904778/من-هو-ديجار-مدرب-لانس-الجديد؟",
+        "source": "Arriyadiyah",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-11-30 10:11:54"
     }
 ]
