@@ -250,5 +250,17 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-11-29 21:52:39"
+    },
+    {
+        "link": "https://www.teamtalk.com/manchester-united/ayden-heaven-man-utd-fabrizio-romano-january-2027-transfer-latest",
+        "source": "TeamTalk",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-11-30 01:29:50"
+    },
+    {
+        "link": "https://www.teamtalk.com/manchester-city/enzo-maresca-waiting-var-apology-citizens-arsenal",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-11-30 01:41:18"
     }
 ]
