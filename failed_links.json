@@ -358,5 +358,17 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-01 15:05:10"
+    },
+    {
+        "link": "https://www.teamtalk.com/manchester-united/teddy-sheringham-incandescent-premier-league-relegation-possible-glazers-destroyed",
+        "source": "TeamTalk",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-01 19:05:40"
+    },
+    {
+        "link": "https://www.teamtalk.com/manchester-city/man-city-ffp-top-source-reveals-players-reaction-to-114-charges-verdict-as-d-day-looms",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-01 19:12:31"
     }
 ]
