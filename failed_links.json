@@ -382,5 +382,11 @@
         "source": "Arriyadiyah",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-02 15:12:52"
+    },
+    {
+        "link": "https://www.filgoal.com/articles/543058",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-02 17:17:41"
     }
 ]
