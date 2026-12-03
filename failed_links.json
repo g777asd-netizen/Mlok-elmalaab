@@ -400,5 +400,47 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-02 21:44:47"
+    },
+    {
+        "link": "https://paininthearsenal.com/",
+        "source": "Yardbarker",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-03 10:01:09"
+    },
+    {
+        "link": "https://fieldlevelmedia.com/soccer/mls/",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 10:01:09"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/bayern_munich/17444",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 10:01:10"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/crystal_palace/17564",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 10:01:10"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/mauricio_pochettino/587663",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 10:01:11"
+    },
+    {
+        "link": "https://www.fourfourtwo.com",
+        "source": "FourFourTwo",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 10:01:11"
+    },
+    {
+        "link": "https://www.fourfourtwo.com/transfer/arsenal-undecided-on-terminating-stars-deal-report",
+        "source": "FourFourTwo",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-03 10:04:36"
     }
 ]
