@@ -460,5 +460,11 @@
         "source": "TeamTalk",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-03 15:18:23"
+    },
+    {
+        "link": "https://www.okaz.com.sa/culture/art/2278697",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-03 19:16:02"
     }
 ]
