@@ -466,5 +466,29 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-03 19:16:02"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/904964/إستونيا-تتأهل-إلى-ملحق-المستوى-الثاني",
+        "source": "Arriyadiyah",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 21:15:04"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/904938/تحضيرات-النصر",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-03 21:15:05"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/javascript:;",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-03 21:15:05"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/904944/النصر-يبكّر-التدريبات..-بينتو-يصل-الأربعاء..-وفيليش-إلى-جدة",
+        "source": "Arriyadiyah",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-03 21:19:27"
     }
 ]
