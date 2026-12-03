@@ -448,5 +448,17 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-03 12:48:12"
+    },
+    {
+        "link": "https://www.teamtalk.com/manchester-united/man-utd-david-raum-january-transfer-jason-wilcox-sack-fabrizio-romano-updates",
+        "source": "TeamTalk",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-03 15:01:05"
+    },
+    {
+        "link": "https://www.teamtalk.com/news/nico-paz-man-utd-arsenal-constant-contact-blockbuster-transfer-real-madrid-concerns",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-03 15:18:23"
     }
 ]
