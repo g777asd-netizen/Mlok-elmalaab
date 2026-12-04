@@ -550,5 +550,11 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-04 19:12:20"
+    },
+    {
+        "link": "https://www.teamtalk.com/arsenal/gunners-battling-barcelona-world-leading-right-back-ryan-augusto",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-04 21:42:34"
     }
 ]
