@@ -556,5 +556,11 @@
         "source": "TeamTalk",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-04 21:42:34"
+    },
+    {
+        "link": "https://www.filgoal.com/articles/543282",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-05 02:07:10"
     }
 ]
