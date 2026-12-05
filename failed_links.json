@@ -574,5 +574,17 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-05 10:12:32"
+    },
+    {
+        "link": "https://www.so3ody.com/matches/2147281055",
+        "source": "So3ody",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-05 15:01:35"
+    },
+    {
+        "link": "https://www.so3ody.com/matches/2147279111",
+        "source": "So3ody",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-05 15:01:43"
     }
 ]
