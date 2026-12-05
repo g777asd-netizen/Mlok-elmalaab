@@ -622,5 +622,11 @@
         "source": "FourFourTwo",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-05 19:05:16"
+    },
+    {
+        "link": "https://www.fcbarcelona.com/en/football/first-team/news/4618794/the-squad-to-face-celta",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-05 21:39:15"
     }
 ]
