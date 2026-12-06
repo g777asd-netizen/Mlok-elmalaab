@@ -634,5 +634,11 @@
         "source": "TeamTalk",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-06 01:16:23"
+    },
+    {
+        "link": "https://www.bbc.com/sport/football/live/cwdr1z4162p2t",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-06 03:00:54"
     }
 ]
