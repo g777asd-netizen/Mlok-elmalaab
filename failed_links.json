@@ -646,5 +646,11 @@
         "source": "Arriyadiyah",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-06 10:09:03"
+    },
+    {
+        "link": "https://football-italia.net/serie-a-liveblog-lazio-juventus-milan-parma-14/",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-06 15:24:49"
     }
 ]
