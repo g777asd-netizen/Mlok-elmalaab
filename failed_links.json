@@ -664,5 +664,41 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-06 21:39:21"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/declan_rice/903280",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-07 01:19:01"
+    },
+    {
+        "link": "https://fieldlevelmedia.com/soccer/mls/",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-07 01:19:02"
+    },
+    {
+        "link": "https://www.yardbarker.com/college_football",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-07 01:19:02"
+    },
+    {
+        "link": "https://www.yardbarker.com/college_football",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-07 01:19:02"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/bayern_munich/17444",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-07 01:19:02"
+    },
+    {
+        "link": "https://www.fourfourtwo.com/competition/watch-everton-vs-fulham-premier-league-2026-27",
+        "source": "FourFourTwo",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-07 01:34:28"
     }
 ]
