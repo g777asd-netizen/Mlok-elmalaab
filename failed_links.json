@@ -772,5 +772,11 @@
         "source": "FourFourTwo",
         "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
         "failed_at": "2026-12-08 10:01:18"
+    },
+    {
+        "link": "https://www.loverugbyleague.com",
+        "source": "TeamTalk",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-08 19:01:35"
     }
 ]
