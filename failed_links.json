@@ -736,5 +736,41 @@
         "source": "Google Trends السعودية",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-08 07:26:56"
+    },
+    {
+        "link": "https://fieldlevelmedia.com/soccer/mls/",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-08 10:01:17"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/inter_miami/17417",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-08 10:01:17"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/mauricio_pochettino/587663",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-08 10:01:18"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/romano_floriani_mussolini/933735",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-08 10:01:18"
+    },
+    {
+        "link": "https://www.yardbarker.com/college_football",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-08 10:01:18"
+    },
+    {
+        "link": "https://www.fourfourtwo.com",
+        "source": "FourFourTwo",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-08 10:01:18"
     }
 ]
