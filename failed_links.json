@@ -730,5 +730,11 @@
         "source": "So3ody",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-08 00:12:45"
+    },
+    {
+        "link": "https://www.okaz.com.sa/sport/na/2278987",
+        "source": "Google Trends السعودية",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-08 07:26:56"
     }
 ]
