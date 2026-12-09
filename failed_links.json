@@ -808,5 +808,41 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-09 15:16:29"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/manchester_city/17450",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-09 19:01:12"
+    },
+    {
+        "link": "https://fieldlevelmedia.com/soccer/mls/",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-09 19:01:12"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/orlando_city_sc/17308",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-09 19:01:13"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/philadelphia_union/17311",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-09 19:01:13"
+    },
+    {
+        "link": "https://fieldlevelmedia.com/soccer/mls/",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-09 19:01:13"
+    },
+    {
+        "link": "https://www.fourfourtwo.com/transfer/manchester-united-outcast-in-line-for-move-as-serie-a-trio-weigh-up-release-clause-in-january-report",
+        "source": "FourFourTwo",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-09 19:10:40"
     }
 ]
