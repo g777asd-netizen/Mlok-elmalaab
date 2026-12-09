@@ -784,5 +784,11 @@
         "source": "Arriyadiyah",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-08 21:39:10"
+    },
+    {
+        "link": "https://www.okaz.com.sa/culture/art/2279441",
+        "source": "Google Trends السعودية",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-09 06:30:57"
     }
 ]
