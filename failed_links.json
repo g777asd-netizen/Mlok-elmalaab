@@ -862,5 +862,17 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-10 15:04:37"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906660/الشباب..-من-النتائج-إلى-استقرار-الأداء",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-10 19:01:34"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906755/زينب-علاقة-الاتحاد-قديمة..-وأنتظر-هزيمة-الأهلي",
+        "source": "Arriyadiyah",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-10 19:16:46"
     }
 ]
