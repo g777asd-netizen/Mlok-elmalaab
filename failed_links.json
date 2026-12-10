@@ -850,5 +850,11 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-10 01:07:37"
+    },
+    {
+        "link": "https://www.teamtalk.com/confirmed-transfers",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-10 10:10:58"
     }
 ]
