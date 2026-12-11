@@ -886,5 +886,11 @@
         "source": "So3ody",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-11 03:44:47"
+    },
+    {
+        "link": "https://ajel.sa/sports/137h1fxvd",
+        "source": "Google Trends السعودية",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-11 10:10:24"
     }
 ]
