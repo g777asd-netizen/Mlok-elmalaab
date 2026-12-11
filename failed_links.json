@@ -892,5 +892,11 @@
         "source": "Google Trends السعودية",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-11 10:10:24"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/fc_barcelona/17432",
+        "source": "Yardbarker",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-11 11:23:12"
     }
 ]
