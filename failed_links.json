@@ -910,5 +910,11 @@
         "source": "FourFourTwo",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-11 19:09:13"
+    },
+    {
+        "link": "https://www.bbc.com/arabic/articles/cm8x0np8lw5po",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-11 21:42:47"
     }
 ]
