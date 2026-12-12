@@ -928,5 +928,35 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-12 10:20:38"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906777/رودجرز-ملعب-أرامكو-يمنحنا-قوة-كبيرة..-والفتح-خطير",
+        "source": "Arriyadiyah",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-12 11:34:45"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906742/نحر-الاتحاد",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-12 11:34:45"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/javascript:;",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-12 11:34:46"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906758/مجددا..-الأهلي-يختبر-إيبانيز-قبل-«الديربي»",
+        "source": "Arriyadiyah",
+        "reason": "فشل استخراج المحتوى / المحتوى قصير",
+        "failed_at": "2026-12-12 11:34:46"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906597/واتكينز-مواجهة-الهلال-نهائي-عند-الخصوم",
+        "source": "Arriyadiyah",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-12 11:44:56"
     }
 ]
