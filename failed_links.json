@@ -994,5 +994,23 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-12 21:38:33"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/aston_villa/17567",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-13 02:06:32"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/racing_santander/17642",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-13 02:06:33"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/real_madrid/17429",
+        "source": "Yardbarker",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-13 02:17:44"
     }
 ]
