@@ -1030,5 +1030,11 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-13 15:12:23"
+    },
+    {
+        "link": "https://www.teamtalk.com/liverpool/brajan-gruda-rb-leipzig-brajan-gruda-brighton-liverpool-jurgen-klopp",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-13 19:13:37"
     }
 ]
