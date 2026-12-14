@@ -1042,5 +1042,17 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-13 21:41:17"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906776/الاتفاق..-ديمبيلي-ينهي-غياب-47-يوما",
+        "source": "Arriyadiyah",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-14 02:01:50"
+    },
+    {
+        "link": "https://www.arriyadiyah.com/906722/الهلال-يفتتح-أكبر-متاجره",
+        "source": "Arriyadiyah",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-14 02:15:43"
     }
 ]
