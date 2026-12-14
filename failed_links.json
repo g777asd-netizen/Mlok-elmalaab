@@ -1072,5 +1072,41 @@
         "source": "So3ody",
         "reason": "فشل استخراج المحتوى / المحتوى قصير",
         "failed_at": "2026-12-14 15:01:41"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/charlotte_fc/17544",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-14 19:01:26"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/teams/bayer_leverkusen/17552",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-14 19:01:27"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/antonio_nusa/934210",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-14 19:01:27"
+    },
+    {
+        "link": "https://www.yardbarker.com/soccer/players/william_saliba/902904",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-14 19:01:27"
+    },
+    {
+        "link": "https://fieldlevelmedia.com/soccer/mls/",
+        "source": "Yardbarker",
+        "reason": "العنوان لا يحتوي على كلمات مفتاحية رياضية",
+        "failed_at": "2026-12-14 19:01:27"
+    },
+    {
+        "link": "https://www.fourfourtwo.com/transfer/arsenal-graduate-could-return-to-the-premier-league-after-seizing-his-chance-at-new-club-report",
+        "source": "FourFourTwo",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-14 19:15:17"
     }
 ]
