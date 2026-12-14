@@ -1108,5 +1108,11 @@
         "source": "FourFourTwo",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-14 19:15:17"
+    },
+    {
+        "link": "https://www.vietnam.vn/ar/nhan-dinh-benfica-vs-sc-braga-man-so-tai-cua-hai-doi-vao-phom",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-14 21:37:56"
     }
 ]
