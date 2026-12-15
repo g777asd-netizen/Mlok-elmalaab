@@ -146,41 +146,81 @@ def extract_og_image(soup, page_url):
 
 
 _IMG_SKIP = ('logo', 'icon', 'avatar', 'banner', 'sprite', 'placeholder',
-             'default', 'socialshare', 'advert', '/ads/', 'tracking', 'pixel')
+             'default', 'socialshare', 'advert', '/ads/', 'tracking', 'pixel',
+             'favicon', 'watermark', 'sponsor', 'promo', 'thumbnail-default',
+             'author', 'profile', 'emoji', 'sticker', 'button', 'arrow',
+             'teamlogo', 'iosteams', 'tourlogo', 'staticimages', '/assets/',
+             'livetv', 'appsection', 'socialimg', '.gif', '.svg')
 
 
-def extract_article_images(soup, page_url, limit=6):
-    """صور المقال نفسه: الرئيسة (og:image) أولاً ثم صور المحتوى،
-    مع استبعاد الشعارات/الأيقونات/الإعلانات قدر الإمكان"""
-    from urllib.parse import urljoin
-    out = []
-    og = extract_og_image(soup, page_url)
-    if og:
-        out.append(og)
-    for img in soup.find_all('img'):
-        src = (img.get('data-src') or img.get('data-original') or
-               img.get('src') or '').strip()
-        if not src and img.get('srcset'):
-            parts = [p.strip().split(' ')[0] for p in img['srcset'].split(',') if p.strip()]
-            src = parts[-1] if parts else ''
-        if not src or src.startswith('data:'):
+def _srcset_best(srcset):
+    """أكبر صورة في srcset حسب واصف العرض/الكثافة"""
+    best, best_w = '', -1
+    for part in (srcset or '').split(','):
+        bits = part.strip().split()
+        if not bits:
             continue
-        low = src.lower()
+        w = 0
+        if len(bits) > 1:
+            m = re.match(r'(\d+(?:\.\d+)?)(w|x)$', bits[1])
+            if m:
+                w = float(m.group(1)) * (1000 if m.group(2) == 'x' else 1)
+        if w >= best_w:
+            best, best_w = bits[0], w
+    return best
+
+
+def extract_article_images(soup, page_url, limit=12):
+    """صور المقال نفسه: الرئيسة (og:image) أولاً ثم كل صور المحتوى الصالحة،
+    مع استبعاد الشعارات/الأيقونات/الإعلانات ومنع التكرار بمفتاح مُطبّع"""
+    from urllib.parse import urljoin
+    out, seen = [], set()
+
+    def _add(raw):
+        if not raw or raw.startswith('data:'):
+            return
+        low = raw.lower()
         if any(k in low for k in _IMG_SKIP):
+            return
+        full = urljoin(page_url, raw.replace('\\', '/'))
+        # ترقية نسخ الصور الصغيرة المعروفة لنسخة أكبر لو النمط معروف
+        for _a, _b in (('/medium/', '/verylarge/'), ('/thumb/', '/xlarge/'),
+                       ('/wide/', '/xlarge/'), ('/small/', '/large/')):
+            if _a in full:
+                full = full.replace(_a, _b)
+                break
+        key = _image_key(full)
+        if key and key not in seen:
+            seen.add(key)
+            out.append(full)
+
+    _add(extract_og_image(soup, page_url))
+    for tag in soup.find_all(['img', 'source']):
+        if len(out) >= limit:
+            break
+        src = (_srcset_best(tag.get('data-srcset') or tag.get('srcset')) or
+               tag.get('data-src') or tag.get('data-original') or
+               tag.get('data-lazy-src') or tag.get('src') or '').strip()
+        # استبعاد صور السايدبار/الأخبار المرتبطة/الهيدر والفوتر وشعارات png
+        _ctx = ' '.join(' '.join((par.get('class') or [])) + ' ' + (par.name or '')
+                        for par in tag.parents)
+        if any(k in _ctx for k in ('latestArticle', 'related', 'sidebar',
+                                   'matchesSlider', 'articleAuthor', 'header',
+                                   'footer', 'nav', 'social', 'sponsor')):
+            continue
+        if (tag.get('alt') or '').strip().lower() in ('logo', 'socialimg'):
+            continue
+        if src.lower().split('?')[0].endswith('.png'):
             continue
         try:
-            w = int(str(img.get('width') or 0).rstrip('px'))
-            h = int(str(img.get('height') or 0).rstrip('px'))
+            w = int(str(tag.get('width') or 0).rstrip('px'))
+            h = int(str(tag.get('height') or 0).rstrip('px'))
             if (w and w < 400) or (h and h < 220):
                 continue
         except ValueError:
             pass
-        full = urljoin(page_url, src.replace('\\', '/'))
-        if full not in out:
-            out.append(full)
-        if len(out) >= limit:
-            break
-    return out
+        _add(src)
+    return out[:limit]
 
 
 def fetch_article(url):
@@ -323,37 +363,57 @@ def _image_key(url):
     return stem[:48]
 
 
-def collect_cross_source_images(title, existing_urls, limit=6, time_budget=45):
-    """جمع صور نفس الخبر من مصادر أخرى تغطي نفس الموضوع (Google/Bing News).
-    يرجع [(رابط الصورة، اسم المصدر)] فريدة، بحد زمني قصير، والفشل = قائمة فاضية."""
+def collect_cross_source_images(title, existing_urls, limit=15, time_budget=90):
+    """جمع صور نفس الخبر من مصادر أخرى تغطي نفس الموضوع (Google/Bing News)
+    بصيغ بحث متعددة للعنوان وأسماء الأندية، بهدف 12-15 صورة فريدة.
+    يرجع [(رابط الصورة، اسم المصدر)]، بحد زمني، والفشل = قائمة فاضية."""
     import time as _time
+    from urllib.parse import urlparse
     start = _time.time()
-    seen = {_image_key(u) for u in (existing_urls or [])}
+    existing_urls = list(existing_urls or [])
+    seen = {_image_key(u) for u in existing_urls}
     out = []
     stop = {"في", "من", "إلى", "على", "عن", "أن", "ما", "لا", "بعد", "قبل", "مع",
             "هذا", "هذه", "التي", "الذي", "كان", "بين", "لدى", "عند", "ضد", "ملف"}
     words = [w.strip("،,.!؟?") for w in (title or "").split()
              if w.strip("،,.!؟?") not in stop]
-    query = " ".join(words[:6])
-    if not query:
+    if not words:
         return out
+    clubs = ("الأهلي", "الزمالك", "بيراميدز", "منتخب مصر", "ريال مدريد", "برشلونة",
+             "ليفربول", "مانشستر سيتي", "الهلال", "النصر", "الاتحاد", "الأهلي السعودي")
+    found_clubs = [c for c in clubs if c in (title or "")]
+    queries = []
+    _qs = [" ".join(words[:7]), " ".join(words[:4]),
+           " ".join(found_clubs + words[:3]) if found_clubs else "",
+           " ".join(words[-4:]), " ".join(words[:3] + ["صور"])]
+    for _c in found_clubs:
+        _qs += [f"{_c} {words[0]}", f"{_c} مباراة اليوم"]
+    for q in _qs:
+        if q and q not in queries:
+            queries.append(q)
     try:
         import sources_extra
-        items = []
-        try:
-            items += sources_extra.google_news_rss(query, 'ar', 'EG', 3)
-        except Exception:
-            pass
-        if _time.time() - start < time_budget:
-            try:
-                items += sources_extra.bing_news_rss(query)
-            except Exception:
-                pass
     except Exception:
         return out
+    items, seen_urls = [], set()
+    for q in queries:
+        if len(items) >= 60 or _time.time() - start > time_budget * 0.45:
+            break
+        # Bing أولاً: روابطه مباشرة، روابط Google تحتاج فك ترميز قد يفشل
+        for fn, args in ((sources_extra.bing_news_rss, (q,)),
+                         (sources_extra.google_news_rss, (q, 'ar', 'EG', 3))):
+            try:
+                for it in fn(*args)[:15]:
+                    u = it.get('url') or ''
+                    if u and u not in seen_urls:
+                        seen_urls.add(u)
+                        items.append(it)
+            except Exception:
+                pass
     from bs4 import BeautifulSoup
+    per_domain = {}
     for it in items:
-        if len(out) + len(existing_urls or []) >= limit:
+        if len(out) + len(existing_urls) >= limit:
             break
         if _time.time() - start > time_budget:
             break
@@ -363,15 +423,27 @@ def collect_cross_source_images(title, existing_urls, limit=6, time_budget=45):
                 url = sources_extra.resolve_news_url(url)
             if not url or not url.startswith('http'):
                 continue
+            domain = urlparse(url).netloc.lower()
+            if per_domain.get(domain, 0) >= 4:
+                continue
+            # ارتباط المقال بالخبر: كلمة من العنوان أو اسم نادٍ في عنوان المقال
+            _it_title = it.get('title') or ''
+            if _it_title and not (any(w in _it_title for w in words[:6])
+                                  or any(c in _it_title for c in found_clubs)):
+                continue
             resp = requests.get(url, headers=HEADERS, timeout=8)
             soup = BeautifulSoup(resp.content, 'html.parser')
-            for img_url in extract_article_images(soup, url, limit=2):
+            taken = 0
+            for img_url in extract_article_images(soup, url, limit=6):
+                if taken >= 3 or len(out) + len(existing_urls) >= limit:
+                    break
                 key = _image_key(img_url)
                 if key in seen:
                     continue
                 seen.add(key)
                 out.append((img_url, it.get('source') or 'مصدر إخباري'))
-                break   # صورة واحدة من كل مصدر للتنوع
+                taken += 1
+                per_domain[domain] = per_domain.get(domain, 0) + 1
         except Exception:
             continue
     return out

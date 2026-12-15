@@ -71,6 +71,19 @@ def _is_breaking(title):
     return any(k in (title or "") for k in ("عاجل", "حصري", "رسميًا", "رسميا", "الآن", "فورًا", "فورا"))
 
 
+def _rr(draw, box, radius=0, **kw):
+    """rounded_rectangle آمن: يقص الـ radius لحدود الشكل عشان PIL ميقعش
+    لما الـ radius يقرب من نص العرض/الارتفاع (سبب تجمد عينة سابقة)"""
+    (x0, y0), (x1, y1) = (box[0], box[1]) if isinstance(box[0], (list, tuple)) \
+        else ((box[0], box[1]), (box[2], box[3]))
+    w, h = abs(x1 - x0), abs(y1 - y0)
+    r = max(0.0, min(float(radius or 0), w / 2 - 0.5, h / 2 - 0.5))
+    if w < 2 or h < 2:
+        draw.rectangle(box, fill=kw.get('fill'))
+        return
+    draw.rounded_rectangle(box, radius=r, **kw)
+
+
 # ====================== الخطوط ======================
 FONT_DIR = os.path.join("assets", "fonts")
 CAIRO_FONT_PATH = os.path.join(FONT_DIR, "Cairo.ttf")
@@ -204,7 +217,7 @@ def create_brand_overlay(width, height, breaking=True, out_path=None):
     chip_x0 = pad
     chip_y0 = bar_y + (bar_h - (ch + chip_pad_y * 2)) / 2
     chip_rect = [(chip_x0, chip_y0), (chip_x0 + cw + chip_pad_x * 2, chip_y0 + ch + chip_pad_y * 2)]
-    draw.rounded_rectangle(chip_rect, radius=(chip_rect[1][1] - chip_rect[0][1]) / 2,
+    _rr(draw, chip_rect, radius=(chip_rect[1][1] - chip_rect[0][1]) / 2,
                            outline=BRAND["gold"] + (255,), width=max(2, height // 400))
     draw_rtl(draw, (chip_x0 + chip_pad_x, chip_y0 + chip_pad_y - ch * 0.1), chip_text,
              chip_font, BRAND["white"] + (235,))
@@ -219,7 +232,7 @@ def create_brand_overlay(width, height, breaking=True, out_path=None):
         b_h = bh + bp_y * 2
         bx0 = width - b_w - int(width * 0.02)
         by0 = bar_y - b_h - int(height * 0.015)
-        draw.rounded_rectangle([(bx0, by0), (bx0 + b_w, by0 + b_h)], radius=b_h / 2,
+        _rr(draw, [(bx0, by0), (bx0 + b_w, by0 + b_h)], radius=b_h / 2,
                                fill=BRAND["red"] + (255,))
         draw_rtl(draw, (bx0 + bp_x, by0 + bp_y - bh * 0.1), badge_text, badge_font,
                  BRAND["white"] + (255,))
@@ -231,7 +244,7 @@ def create_brand_overlay(width, height, breaking=True, out_path=None):
     wx = width - ww - int(width * 0.02)
     wy = int(height * 0.025)
     box_pad = int(width * 0.008)
-    draw.rounded_rectangle(
+    _rr(draw, 
         [(wx - box_pad, wy - box_pad // 2), (wx + ww + box_pad, wy + wh + box_pad)],
         radius=(wh + box_pad) / 2, fill=BRAND["navy"] + (170,),
         outline=BRAND["gold"] + (220,), width=max(2, height // 450))
@@ -331,7 +344,7 @@ def create_outro_card(out_path="outro_card.png", width=1920, height=1080):
     chip_font = get_font(int(height * 0.035), bold=True)
     cw, ch = text_size(draw, CHANNEL_NAME_AR, chip_font)
     cy = int(height * 0.72)
-    draw.rounded_rectangle(
+    _rr(draw, 
         [((width - cw) / 2 - int(width * 0.015), cy - int(height * 0.012)),
          ((width + cw) / 2 + int(width * 0.015), cy + ch + int(height * 0.018))],
         radius=(ch + int(height * 0.03)) / 2, outline=BRAND["gold"], width=max(3, height // 350))
@@ -407,7 +420,7 @@ def create_content_slide(text, out_path, width, height, index=1, total=1, kicker
     pad_x, pad_y = int(width * 0.012), int(height * 0.010)
     cx1 = width - int(width * 0.045) - cw - pad_x * 2
     cy0 = int(height * 0.045)
-    draw.rounded_rectangle(
+    _rr(draw, 
         [(cx1, cy0), (cx1 + cw + pad_x * 2, cy0 + ch + pad_y * 2)],
         radius=(ch + pad_y * 2) / 2, fill=BRAND["navy_dark"],
         outline=BRAND["gold"], width=max(2, height // 450))
@@ -453,12 +466,12 @@ def create_content_slide(text, out_path, width, height, index=1, total=1, kicker
         bar_w = int(width * 0.5)
         bar_x = (width - bar_w) // 2
         bar_y = safe_bottom - int(height * 0.012)
-        draw.rounded_rectangle([(bar_x, bar_y), (bar_x + bar_w, bar_y + max(4, height // 220))],
+        _rr(draw, [(bar_x, bar_y), (bar_x + bar_w, bar_y + max(4, height // 220))],
                                radius=max(2, height // 440), fill=BRAND["navy_dark"],
                                outline=BRAND["gray"], width=1)
         fill_w = int(bar_w * index / total)
         if fill_w > 0:
-            draw.rounded_rectangle([(bar_x, bar_y), (bar_x + fill_w, bar_y + max(4, height // 220))],
+            _rr(draw, [(bar_x, bar_y), (bar_x + fill_w, bar_y + max(4, height // 220))],
                                    radius=max(2, height // 440), fill=BRAND["gold"])
 
     img.save(out_path)
@@ -499,10 +512,10 @@ def _hero_layer(hero_image, w, h, accent, radius=24, overscan=0.06, focal=(0.5, 
     # زوايا دائرية + إطار
     mask = PIL.Image.new("L", (ow, oh), 0)
     md = ImageDraw.Draw(mask)
-    md.rounded_rectangle([(0, 0), (ow - 1, oh - 1)], radius=radius, fill=255)
+    _rr(md, [(0, 0), (ow - 1, oh - 1)], radius=radius, fill=255)
     rgba.putalpha(mask)
     d = ImageDraw.Draw(rgba)
-    d.rounded_rectangle([(1, 1), (ow - 2, oh - 2)], radius=radius,
+    _rr(d, [(1, 1), (ow - 2, oh - 2)], radius=radius,
                         outline=accent + (255,), width=max(3, h // 220))
     return _Layer(rgba) if '_Layer' in globals() else rgba
 
@@ -563,13 +576,20 @@ def create_thumbnail(title, out_path="thumbnail.png", width=1280, height=720,
         draw.line([(x0, height), (x0 + width * 0.28, 0)],
                   fill=(255, 255, 255, 16), width=int(height * 0.05))
 
-    # كولاج صور الخبر: حتى ٣ صور كبيرة مزدحمة في المقدمة
+    # كولاج صور الخبر: حتى ٦ صور/وجوه مزدحمة في المقدمة على خلفية مشبعة
     heroes = list(hero_images or ([hero_image] if hero_image else []))
     collage_h = int(height * 0.66)
     if heroes:
-        n = min(3, len(heroes))
-        slots = [(0.02, 0.04, 0.52, 0.62), (0.50, 0.02, 0.48, 0.58),
-                 (0.30, 0.20, 0.42, 0.50)][:n] if n > 1 else [(0.18, 0.03, 0.64, 0.63)]
+        n = min(6, len(heroes))
+        _all_slots = [(0.00, 0.03, 0.40, 0.64), (0.36, 0.00, 0.34, 0.60),
+                      (0.66, 0.04, 0.34, 0.62), (0.16, 0.24, 0.34, 0.46),
+                      (0.50, 0.26, 0.32, 0.44), (0.78, 0.28, 0.24, 0.42)]
+        slots = _all_slots[:n] if n > 1 else [(0.18, 0.03, 0.64, 0.63)]
+        if n == 2:
+            slots = [(0.02, 0.04, 0.52, 0.62), (0.50, 0.02, 0.48, 0.58)]
+        elif n == 3:
+            slots = [(0.02, 0.04, 0.52, 0.62), (0.50, 0.02, 0.48, 0.58),
+                     (0.30, 0.20, 0.42, 0.50)]
         for src, (fx, fy, fw, fh) in zip(heroes, slots):
             layer = _hero_layer(src, int(width * fw), int(height * fh), frame_c,
                                 radius=int(height * 0.03), overscan=0.0,
@@ -584,7 +604,7 @@ def create_thumbnail(title, out_path="thumbnail.png", width=1280, height=720,
     cw, ch = text_size(draw, CHANNEL_NAME_AR, chip_f)
     px, py = int(width * 0.014), int(height * 0.012)
     bx1, by0 = width - int(width * 0.02), int(height * 0.025)
-    draw.rounded_rectangle([(bx1 - cw - px * 2, by0), (bx1, by0 + ch + py * 2)],
+    _rr(draw, [(bx1 - cw - px * 2, by0), (bx1, by0 + ch + py * 2)],
                            radius=(ch + py * 2) / 2, fill=(6, 17, 34, 235),
                            outline=BRAND["gold"] + (255,), width=max(2, height // 300))
     draw_anchored(draw, (bx1 - px, by0 + py), CHANNEL_NAME_AR, chip_f,
@@ -592,7 +612,7 @@ def create_thumbnail(title, out_path="thumbnail.png", width=1280, height=720,
     if breaking:
         bf = get_font(int(height * 0.055), bold=True)
         bw, bh = text_size(draw, "عاجل", bf)
-        draw.rounded_rectangle([(int(width * 0.02), by0),
+        _rr(draw, [(int(width * 0.02), by0),
                                 (int(width * 0.02) + bw + px * 2, by0 + bh + py * 2)],
                                radius=(bh + py * 2) / 2, fill=BRAND["red"] + (255,))
         draw_anchored(draw, (int(width * 0.02) + bw + px, by0 + py), "عاجل", bf,
@@ -705,7 +725,7 @@ def _word_layer(text, font, fill, active=False, accent=None):
     img = PIL.Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     if active:
-        d.rounded_rectangle([(1, 1), (w - 2, h - 2)], radius=h // 2,
+        _rr(d, [(1, 1), (w - 2, h - 2)], radius=h // 2,
                             fill=(accent or BRAND["gold"]) + (235,))
         draw_anchored(d, (w / 2, pad), text, font, (10, 18, 34), anchor="ma")
     else:
@@ -761,8 +781,8 @@ class AnimatedScene:
         self.plan = _vz.plan_scenes(len(slide_texts), self.vdata, title, is_shorts)
         if hero_image or hero_images:   # صور البطل تحل محل المشاهد العامة، ومشاهد البيانات تفضل
             self.plan = [k if (k in ('match', 'stats', 'player')
-                               or (len(slide_texts) >= 4 and i % 4 == 3)) else 'card'
-                         for i, k in enumerate(self.plan)]  # مشهد فيكتور كل ٤ شرائح للتنوع
+                               or (len(slide_texts) >= 6 and i % 6 == 5)) else 'card'
+                         for i, k in enumerate(self.plan)]  # مشهد فيكتور كل ٦ شرائح بس، والصور هي الأساس
         self.W, self.H = width, height
         self.is_shorts = is_shorts
         self.title, self.kicker, self.date_str = title, kicker, date_str
@@ -795,6 +815,11 @@ class AnimatedScene:
         self._stock_cache = {}
         self.hero_image = self.hero_images[0] if self.hero_images else None
         self._hero_cache = {}
+        # استهلاك متسلسل للصور: صورة جديدة كل ٣-٤ ثواني تقريباً، بدون تكرار متتالٍ
+        self._img_starts, _acc = [], 0
+        for _d in self.durs:
+            self._img_starts.append(_acc)
+            _acc += max(1, int(round(_d / 3.5)))
         self.frame_c, self.accent = detect_accent(title, kicker, " ".join(slide_texts))
         self.chip = None
         self._cache = {}
@@ -843,7 +868,7 @@ class AnimatedScene:
             w, h = cw + px * 2 + 8, ch + py * 2 + 8
             img = PIL.Image.new("RGBA", (w, h), (0, 0, 0, 0))
             dd = ImageDraw.Draw(img)
-            dd.rounded_rectangle([(1, 1), (w - 2, h - 2)], radius=h // 2,
+            _rr(dd, [(1, 1), (w - 2, h - 2)], radius=h // 2,
                                  fill=BRAND["navy_dark"] + (255,), outline=BRAND["gold"],
                                  width=max(2, H // 450))
             draw_anchored(dd, (w - px - 4, py + 4), CHANNEL_NAME_AR, f, BRAND["gold"], anchor="ra")
@@ -859,13 +884,13 @@ class AnimatedScene:
         else:
             y, x_r, x_l = int(H * 0.925), W * 0.88, W * 0.12
         lw = max(4, H // 200)
-        d.rounded_rectangle([x_l, y - lw / 2, x_r, y + lw / 2], radius=lw / 2,
+        _rr(d, [x_l, y - lw / 2, x_r, y + lw / 2], radius=lw / 2,
                             fill=(35, 55, 90))
         span = max(self.content_end - self.intro, 0.1)
         prog = min(max((t - self.intro) / span, 0), 1)
         xp = min(x_r - (x_r - x_l) * prog, x_r - 2)
         if x_r - xp >= 4:
-            d.rounded_rectangle([xp, y - lw / 2, x_r, y + lw / 2],
+            _rr(d, [xp, y - lw / 2, x_r, y + lw / 2],
                                 radius=min(lw / 2, (x_r - xp) / 2), fill=self.accent)
         r0 = max(5, int(H * 0.0075))
         for i, st in enumerate(self.starts):
@@ -912,14 +937,14 @@ class AnimatedScene:
         # بطاقة زجاجية
         card = PIL.Image.new("RGBA", (card_w, card_h), (0, 0, 0, 0))
         cd = ImageDraw.Draw(card)
-        cd.rounded_rectangle([(0, 0), (card_w - 1, card_h - 1)], radius=int(H * 0.025),
+        _rr(cd, [(0, 0), (card_w - 1, card_h - 1)], radius=int(H * 0.025),
                              fill=(8, 22, 45, 215), outline=self.frame_c + (255,),
                              width=max(3, H // 330))
         bar_w = max(8, int(card_w * 0.012))
         side = i % 3
-        cd.rounded_rectangle([(card_w - bar_w - 18, 22), (card_w - 18, card_h - 22)],
+        _rr(cd, [(card_w - bar_w - 18, 22), (card_w - 18, card_h - 22)],
                              radius=bar_w // 2, fill=self.accent + (255,)) if side != 1 else \
-            cd.rounded_rectangle([(18, 22), (18 + bar_w, card_h - 22)],
+            _rr(cd, [(18, 22), (18 + bar_w, card_h - 22)],
                                  radius=bar_w // 2, fill=self.accent + (255,))
         # طبقات كلمات (كاريوكي + تلوين كلمات مفتاحية/أرقام) — RTL من اليمين
         tmpd = ImageDraw.Draw(PIL.Image.new("RGBA", (8, 8)))
@@ -958,14 +983,15 @@ class AnimatedScene:
 
     _FOCALS = [(0.5, 0.42), (0.28, 0.4), (0.72, 0.4), (0.5, 0.25), (0.38, 0.55), (0.62, 0.55)]
 
-    def _hero(self, w, h, slide=0, zoom=1.0):
-        """صورة بطل الشريحة: تناوب الصور + قصّة مختلفة لكل شريحة (حتى لو صورة واحدة)"""
+    def _hero(self, w, h, slide=0, zoom=1.0, img_idx=None):
+        """صورة بطل الشريحة: تناوب متسلسل + قصّة مختلفة لكل صورة"""
         if not self.hero_images:
             return None
-        key = (slide, w, h, round(zoom, 2))
+        idx = slide if img_idx is None else img_idx
+        key = (idx, w, h, round(zoom, 2))
         if key not in self._hero_cache:
-            src = self.hero_images[slide % len(self.hero_images)]
-            focal = self._FOCALS[slide % len(self._FOCALS)]
+            src = self.hero_images[idx % len(self.hero_images)]
+            focal = self._FOCALS[idx % len(self._FOCALS)]
             self._hero_cache[key] = _hero_layer(
                 src, int(w * zoom), int(h * zoom), self.frame_c,
                 radius=int(min(w, h) * 0.06), focal=focal)
@@ -985,8 +1011,8 @@ class AnimatedScene:
         cx = (W - L["card_w"]) / 2
         cy = H * (0.50 if not self.is_shorts else 0.47) - L["card_h"] / 2
         # تنوع التخطيط: 0 صورة جنب/فوق النص، 1 صورة خلفية كاملة، 2 صورة بالجهة المقابلة
-        variant = (1, 0, 1, 2)[i % 4] if (kind == 'card' and (self.hero_images or self.stock_clips)) else -1
-        if variant == 1:
+        variant = (1, 0, 1, 3, 1, 2)[i % 6] if (kind == 'card' and (self.hero_images or self.stock_clips)) else -1
+        if variant in (1, 3):
             pw, ph = W, H
         elif self.is_shorts:
             pw, ph = int(W * 0.88), int(H * 0.27)
@@ -1001,10 +1027,10 @@ class AnimatedScene:
         elif hero is not None:
             if self.is_shorts:
                 cy = (H * 0.50 if variant == 0 else
-                      H * 0.47 - L["card_h"] / 2 if variant == 1 else H * 0.17)
+                      H * 0.47 - L["card_h"] / 2 if variant in (1, 3) else H * 0.17)
             else:
                 cx = (W * 0.44 if variant == 0 else
-                      (W - L["card_w"]) / 2 if variant == 1 else W * 0.05)
+                      (W - L["card_w"]) / 2 if variant in (1, 3) else W * 0.05)
         travel = W * 0.35
         if side == 0:
             dx, dy = (1 - pin) * travel - pout * travel, 0
@@ -1026,7 +1052,7 @@ class AnimatedScene:
             d = ImageDraw.Draw(frame, "RGBA")
             d.rectangle([(0, 0), (W, H)], fill=(5, 13, 28, int(150 * op)))
         elif hero is not None:
-            if variant == 1:
+            if variant in (1, 3):
                 px, py = 0, 0
             elif self.is_shorts:
                 px = (W - pw) / 2
@@ -1034,18 +1060,35 @@ class AnimatedScene:
             else:
                 px = W * 0.06 if variant == 0 else W * 0.58
                 py = H * 0.50 - ph / 2
-            phase = min(max(lt / max(dur, 0.1), 0.0), 1.0)
-            mode = i % 4     # بان يمين/شمال، زووم داخل، زووم خارج بالتناوب
-            pan = (phase - 0.5) * pw * 0.045 * (1 if mode == 0 else -1 if mode == 1 else 0)
-            hero.put(frame, px - (hero.w - pw) / 2 + pan, py - (hero.h - ph) / 2, op)
-            if mode in (2, 3):
-                zh = self._hero(pw, ph, slide=i, zoom=1.14)
-                if zh is not None:
-                    zo = (phase if mode == 2 else 1 - phase) * op
-                    zh.put(frame, px - (zh.w - pw) / 2, py - (zh.h - ph) / 2, zo)
-            if variant == 1:   # تعتيم الخلفية الكاملة عشان النص يقرأ
+            # تبديل الصورة كل ٣-٤ ثواني داخل الشريحة مع مزج ناعم
+            seg = max(1, int(round(dur / 3.5)))
+            seg_len = dur / seg
+            cur_seg = min(seg - 1, int(lt / seg_len)) if seg_len > 0 else 0
+            base_idx = self._img_starts[i] if i < len(self._img_starts) else i
+            draws = [(base_idx + cur_seg, 1.0)]
+            fade_t = lt - cur_seg * seg_len
+            if cur_seg > 0 and fade_t < 0.45:
+                draws = [(base_idx + cur_seg - 1, 1.0),
+                         (base_idx + cur_seg, fade_t / 0.45)]
+            for img_idx, img_op in draws:
+                phase = min(max((lt - cur_seg * seg_len) / max(seg_len, 0.1), 0.0), 1.0)
+                mode = img_idx % 4   # بان يمين/شمال، زووم داخل، زووم خارج بالتناوب
+                pan = (phase - 0.5) * pw * 0.045 * (1 if mode == 0 else -1 if mode == 1 else 0)
+                hlayer = self._hero(pw, ph, slide=i, img_idx=img_idx)
+                if hlayer is None:
+                    continue
+                hlayer.put(frame, px - (hlayer.w - pw) / 2 + pan,
+                           py - (hlayer.h - ph) / 2, op * img_op)
+                if mode in (2, 3):
+                    zh = self._hero(pw, ph, slide=i, zoom=1.14, img_idx=img_idx)
+                    if zh is not None:
+                        zo = (phase if mode == 2 else 1 - phase) * op * img_op
+                        zh.put(frame, px - (zh.w - pw) / 2, py - (zh.h - ph) / 2, zo)
+            if variant in (1, 3):   # تعتيم الخلفية الكاملة عشان النص يقرأ
                 d = ImageDraw.Draw(frame, "RGBA")
                 d.rectangle([(0, 0), (W, H)], fill=(5, 13, 28, int(165 * op)))
+            if variant == 3:
+                self._draw_article_card(frame, i, op)
         # رقم شبحي كبير خلف الكارت
         gx = W * (0.5 if self.is_shorts else 0.14) - L["ghost"].w / 2 + (1 - pin) * 80 - pout * 80
         L["ghost"].put(frame, gx, H * 0.5 - L["ghost"].h / 2, op)
@@ -1097,6 +1140,37 @@ class AnimatedScene:
             mask = PIL.Image.linear_gradient("L").rotate(90).resize((band.width, H))
             mask = mask.point(lambda v: int((255 - abs(v - 127) * 2) * 0.35))
             frame.paste(band, (int(sx), 0), mask)
+
+    def _draw_article_card(self, frame, i, op):
+        """بطاقة عنوان مقال بيضاء فوق الصورة الضبابية مع تظليل أصفر على العبارة المهمة"""
+        if op <= 0.05:
+            return
+        W, H = self.W, self.H
+        headline = (self.title or self.kicker or "").strip()
+        if not headline:
+            return
+        words = headline.split()
+        phrase = " ".join(words[:6])
+        d = ImageDraw.Draw(frame, "RGBA")
+        cw = int(W * 0.88)
+        f = get_font(int(W * (0.052 if self.is_shorts else 0.030)), bold=True)
+        while f.size > 14 and text_size(d, phrase, f)[0] > cw * 0.9:
+            f = get_font(int(f.size * 0.92), bold=True)
+        tw, th = text_size(d, phrase, f)
+        ch = int(th * 2.1)
+        x0, y0 = (W - cw) / 2, H * (0.10 if self.is_shorts else 0.08)
+        _rr(d, [(x0, y0), (x0 + cw, y0 + ch)], radius=int(H * 0.02),
+            fill=(250, 250, 247, int(242 * op)))
+        # تظليل أصفر خلف العبارة المهمة (قلم تحديد)
+        hx1 = x0 + cw * 0.95
+        _rr(d, [(hx1 - tw - 14, y0 + ch * 0.30), (hx1, y0 + ch * 0.30 + th * 1.25)],
+            radius=int(th * 0.18), fill=(255, 224, 0, int(215 * op)))
+        draw_anchored(d, (hx1 - 7, y0 + ch * 0.30 + th * 0.08), phrase, f,
+                      (18, 20, 26), anchor="ra")
+        src = self.kicker or CHANNEL_NAME_AR
+        sf = get_font(int(W * (0.034 if self.is_shorts else 0.020)), bold=True)
+        draw_anchored(d, (hx1 - 7, y0 + ch * 0.74), src, sf,
+                      (150, 30, 40), anchor="ra")
 
     def _draw_caption(self, frame, words, active_idx, lt, op):
         if not words or op <= 0.05:
@@ -1197,7 +1271,7 @@ class AnimatedScene:
         d = ImageDraw.Draw(frame)
         cx, cy = W / 2, H * 0.72
         rw, rh = ch.w * 0.62 * pulse, ch.h * 0.75 * pulse
-        d.rounded_rectangle([cx - rw, cy - rh, cx + rw, cy + rh], radius=int(rh),
+        _rr(d, [cx - rw, cy - rh, cx + rw, cy + rh], radius=int(rh),
                             outline=BRAND["gold"], width=max(3, H // 350))
         ch.put(frame, cx - ch.w / 2, cy - ch.h / 2, min(max(t - 0.7, 0) / 0.5, 1))
 

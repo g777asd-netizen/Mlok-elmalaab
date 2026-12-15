@@ -1187,7 +1187,7 @@ def pick_manual_content():
     return payload, ai, 'manual'
 
 
-def download_hero_images(payload, limit=5):
+def download_hero_images(payload, limit=15):
     """تحميل صور الخبر من مصدره (الرئيسة + صور المقال) والتحقق من كل واحدة.
     يرجع قائمة مسارات صالحة (ممكن فاضية = العنصر الفيكتور) ومبيوقعش التشغيلة."""
     try:
@@ -1205,17 +1205,27 @@ def download_hero_images(payload, limit=5):
                 from trending import extract_article_images
                 urls = extract_article_images(
                     BeautifulSoup(r.content, 'html.parser'), page)
-        saved, seen_sig = [], set()
-        for idx, image_url in enumerate(urls[:limit + 3]):
+        saved, seen_sig, seen_hash = [], set(), []
+
+        def _phash(path):
+            g = PIL.Image.open(path).convert('L').resize((8, 8))
+            px = list(g.getdata())
+            avg = sum(px) / len(px)
+            return tuple(1 if v > avg else 0 for v in px)
+        for idx, image_url in enumerate(urls[:limit + 10]):
             if len(saved) >= limit:
                 break
             got = _download_one_hero(image_url, f"hero_image_{idx}.jpg", payload)
             if got:
                 sig = (os.path.getsize(got), PIL.Image.open(got).size)
-                if sig in seen_sig:
+                ph = _phash(got)
+                if sig in seen_sig or any(
+                        sum(a != b for a, b in zip(ph, old)) <= 5
+                        for old in seen_hash):
                     os.remove(got)
                     continue
                 seen_sig.add(sig)
+                seen_hash.append(ph)
                 saved.append(got)
         if saved:
             print(f"🖼️ صور الخبر الجاهزة: {len(saved)}")
@@ -1294,7 +1304,7 @@ def pick_content():
                 _seen, _imgs, _srcs = set(), [], []
                 for a in topic['articles']:
                     for u in a.get('image_urls') or []:
-                        if _image_key(u) not in _seen and len(_imgs) < 6:
+                        if _image_key(u) not in _seen and len(_imgs) < 15:
                             _seen.add(_image_key(u)); _imgs.append(u)
                             if a['source'] not in _srcs:
                                 _srcs.append(a['source'])
@@ -1367,11 +1377,12 @@ async def main():
     thumbnail_file = "thumbnail.png"
 
     # صور نفس الخبر: من المقال + مصادر أخرى تغطي نفس الموضوع لو الصور قليلة
-    if len(payload.get('image_urls') or []) < 4:
+    if len(payload.get('image_urls') or []) < 12:
         try:
             from trending import collect_cross_source_images
             extra = collect_cross_source_images(
-                payload.get('title', ''), payload.get('image_urls') or [])
+                payload.get('title', ''), payload.get('image_urls') or [],
+                limit=20, time_budget=90)  # مرشحون زيادة عشان الصالح يوصل 12-15
             if extra:
                 payload['image_urls'] = (payload.get('image_urls') or []) + [u for u, _ in extra]
                 srcs = payload.get('image_sources') or (
@@ -1390,7 +1401,7 @@ async def main():
             [payload['image_source_name']] if payload.get('image_source_name') else [])
         if _srcs:
             ai['video_description'] = (ai['video_description'].rstrip() +
-                                       f"\n\nصور الخبر: {'، '.join(_srcs[:4])}")
+                                       f"\n\nصور الخبر: {'، '.join(_srcs[:6])}")
 
     # الصورة المصغرة المخصصة بالهوية البصرية
     print("\n🖼️ تصميم الصورة المصغرة...")
