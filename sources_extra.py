@@ -75,8 +75,9 @@ def fetch_text(url, min_chars=MIN_ARTICLE_CHARS, timeout=12):
         h1 = soup.find('h1')
         if h1 and h1.get_text().strip():
             title = h1.get_text().strip()
-        paras = [p.get_text().strip() for p in soup.find_all('p')]
-        text = " ".join(p for p in paras if len(p) > 30)
+        # جسم المقال بس، من غير حشو الصفحة والعناوين الجانبية
+        from trending import article_paragraph_text
+        text = article_paragraph_text(soup)
         if len(text) < min_chars:
             return title, None
         return title, text

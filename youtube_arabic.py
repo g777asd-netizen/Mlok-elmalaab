@@ -46,6 +46,7 @@ from llm_utils import groq_models, gemini_models, groq_json, gemini_json, is_dea
 from script_review import gemini_review
 from visuals import validate_visuals
 from trending import find_trending_topic, trend_slug, title_fingerprint, is_duplicate_title
+from topic_filter import is_service_topic, script_hard_problems
 import sources_extra
 from music_bed import render_music_bed
 
@@ -472,8 +473,9 @@ def get_article_content(url):
         if h1:
             title = h1.get_text().strip()
 
-        paragraphs = soup.find_all('p')
-        text_content = " ".join([p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30])
+        # جسم المقال بس، من غير حشو الصفحة والعناوين الجانبية
+        from trending import article_paragraph_text
+        text_content = article_paragraph_text(soup)
 
         if len(text_content) < 500:
             return None
@@ -555,6 +557,10 @@ def find_best_news():
                 if is_blacklisted:
                     continue
 
+                # موضوع خدمي (قنوات/مشاهدة/تردد/موعد بس) مش خبر كورة
+                if is_service_topic(a.get_text())[0]:
+                    continue
+
                 if len(a.get_text().strip()) > 15:
                     valid_links.append(href)
 
@@ -571,6 +577,12 @@ def find_best_news():
                     if data and is_duplicate_title(data.get('title', ''), history):
                         print(f"   ⏭️ خبر مكرر بصياغة مختلفة: {data.get('title', '')[:70]}")
                         continue
+                    if data:
+                        _svc, _why = is_service_topic(data.get('title', ''), data.get('text', ''))
+                        if _svc:
+                            print(f"   ⏭️ موضوع خدمي مرفوض: {data.get('title', '')[:70]} ({_why})")
+                            save_failed_link(chosen_link, source['name'], "موضوع خدمي: " + _why)
+                            continue
                     if data and len(data['text']) > 800:
                         title_check = data['title'].lower()
                         has_keyword = False
@@ -722,6 +734,12 @@ def generate_ai_content(article):
                 content[_k], _dropped = drop_suspicious_sentences(content[_k], article_text)
                 if _dropped:
                     print(f"✂️ اتشالت جملة فيها اسم مش في المصدر ({_k}): {_dropped[0][:60]}")
+            # فحص صارم قبل الصوت: تسريب تعليمات/عناوين جانبية/محور خدمي/
+            # ادعاء «اليوم» بتاريخ غلط = رفض كامل، مش «أفضل مرشح بملاحظات»
+            _hard = script_hard_problems(content, article_text)
+            if _hard:
+                print(f"🚫 سكربت مرفوض من {provider}/{model}: {_hard} - تجربة الموديل التالي")
+                continue
             _probs = script_problems(content["video_script"], article_text) + \
                      script_problems(content["shorts_script"], article_text)
             if _probs:

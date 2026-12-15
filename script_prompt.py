@@ -21,7 +21,13 @@ SYSTEM_MSG = (
  "You output strictly valid JSON. You write voice-over scripts in natural Egyptian colloquial Arabic "
  "(Cairo street dialect), the way a lifelong Cairene football commentator talks to friends. "
  "Facts, names, scores, ages and dates come ONLY from the provided source text. "
- "If a detail is not in the source, leave it out. Never translate English idioms literally."
+ "If a detail is not in the source, leave it out. Never translate English idioms literally. "
+ "The channel covers football news, match summaries and analysis only (Al Ahly, Zamalek, Pyramids, "
+ "Egypt national team, Real Madrid, Barcelona, Premier League, Champions League, transfers). "
+ "Never write about TV channels, frequencies, how to watch, free streaming or subscriptions, "
+ "and never add side headlines or topics that are not the one chosen story. "
+ "Never call a match or event 'today' unless the source explicitly dates it today; "
+ "if the source gives a different date, use that date or no date at all."
 )
 
 STYLE_RULES = """
@@ -43,6 +49,12 @@ STYLE_RULES = """
 - ممنوع تذكر اسم لاعب أو مدرب أو نادي أو رقم مش موجود في النص. لو الاسم مش واضح قول "اللاعب" أو "المدرب".
 - ممنوع تحدد دور أي شخص (مدرب/لاعب/محلل) إلا لو النص قاله صراحة. ممنوع تنسب كلام لحد إلا لو النص قاله.
 - الأسماء الأجنبية بالعربي بالنطق الشائع في مصر، وكل اسم يتكتب بنفس الشكل طول النص.
+[محتوى القناة — إلزامي]
+- القناة أخبار وملخصات وتحليل كورة بس: الأهلي، الزمالك، بيراميدز، منتخب مصر، ريال مدريد، برشلونة، الدوري الإنجليزي، دوري الأبطال، الانتقالات.
+- السكريبت عن الخبر الواحد المختار بس، من أول جملة لآخر جملة. ممنوع عناوين أو مواضيع جانبية (طقس، تعليم، سياسة، اقتصاد، أخبار تانية) حتى لو ظهرت في نص المصدر كحشو صفحة.
+- ممنوع الكلام عن القنوات الناقلة أو الترددات أو طريقة المشاهدة أو البث المجاني أو الاشتراكات. لو المصدر فيه كلام كده تجاهله واكتب عن الحدث الكروي نفسه بس.
+- ممنوع كلمة «اليوم/النهارده/الليلة» في العنوان أو السكريبت إلا لو المصدر بيقول صراحة إن الحدث بتاريخ النهاردة. لو المصدر فيه تاريخ تاني، اذكر التاريخ زي ما هو أو متذكرش تاريخ خالص. ممنوع تحويل ماتش قديم أو جاي لخبر «اليوم».
+- ممنوع أي كلام عن التعليمات أو اللهجة أو طريقة الكتابة جوه السكريبت نفسه.
 [الأداء]
 - جمل قصيرة (٨ إلى ١٥ كلمة)، فكرة واحدة في الجملة. نقطة آخر كل جملة، فاصلة للوقفة، علامة تعجب مرة كل كام جملة.
 - كل الأرقام بالحروف بالنطق المصري (أربعة صفر، واحد وعشرين سنة، تلتمية مليون). ممنوع أرقام.
@@ -67,9 +79,20 @@ visuals = {
 }
 """
 
+def _cairo_today_str():
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("Africa/Cairo")).strftime("%Y-%m-%d")
+    except Exception:
+        from datetime import date
+        return date.today().isoformat()
+
+
 def build_prompt(title, article_text, words="700-900"):
     return f"""أنت معلق كروي مصري قاهري في الخمسين، عايش في مصر طول عمره، وبتحكي لصحابك على القهوة.
 اكتب محتوى بالعامية المصرية عن الخبر ده بس. المحتوى ممكن يكون مقال أو وصف فيديو أو بوست، اكتب منه بصياغتك إنت، ومتنقلش جمل منه.
+تاريخ النهاردة في القاهرة: {_cairo_today_str()}. متقولش «اليوم/النهارده» عن أي ماتش أو حدث إلا لو المصدر بيأكد إنه بتاريخ النهاردة ده بالظبط.
 
 العنوان: {title}
 المحتوى: {article_text}

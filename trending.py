@@ -15,6 +15,8 @@ import unicodedata
 import requests
 import xml.etree.ElementTree as ET
 
+from topic_filter import is_service_topic
+
 TREND_FEEDS = [
     ("مصر", "https://trends.google.com/trending/rss?geo=EG"),
     ("السعودية", "https://trends.google.com/trending/rss?geo=SA"),
@@ -223,14 +225,49 @@ def extract_article_images(soup, page_url, limit=12):
     return out[:limit]
 
 
+_JUNK_CTX = ('related', 'sidebar', 'latest', 'most-read', 'mostread',
+             'recommended', 'trending', 'newsletter', 'subscribe',
+             'social', 'share', 'comment', 'advert', 'promo', 'sponsor',
+             'breadcrumb', 'pagination', 'tags', 'author-box')
+
+
+def article_paragraph_text(soup):
+    """نص جسم المقال بس: فقرات المحتوى من غير حشو الصفحة (عناوين جانبية،
+    أخبار مرتبطة/الأكثر قراءة، هيدر/فوتر/سايدبار) عشان الحشو ده ميدخلش
+    نص السكربت. لو فيه حاوية مقال واضحة بنقتصر عليها."""
+    root = (soup.find('article') or soup.find('main')
+            or soup.find(attrs={'class': re.compile(
+                r'article[-_]?(body|content|text)|post[-_]?(body|content)|entry[-_]?content', re.I)})
+            or soup)
+    parts = []
+    for p in root.find_all('p'):
+        skip = False
+        for par in p.parents:
+            if par.name in ('aside', 'nav', 'footer', 'header', 'form'):
+                skip = True
+                break
+            ctx = ' '.join((par.get('class') or []) + [par.get('id') or '']).lower()
+            if any(k in ctx for k in _JUNK_CTX):
+                skip = True
+                break
+        if skip:
+            continue
+        t = p.get_text().strip()
+        # عناوين جانبية قصيرة/روابط «اقرأ أيضاً» مش فقرات خبر
+        if len(t) <= 30 or t.startswith(('اقرأ أيضاً', 'اقرأ أيضا', 'شاهد أيضاً',
+                                          'شاهد أيضا', 'طالع أيضاً', 'طالع أيضا')):
+            continue
+        parts.append(t)
+    return " ".join(parts)
+
+
 def fetch_article(url):
     """جلب (نص المقال، رابط صورته الرئيسة og:image أو None)"""
     try:
         resp = requests.get(url, headers=HEADERS, timeout=10)
         from bs4 import BeautifulSoup
         soup = BeautifulSoup(resp.content, 'html.parser')
-        paragraphs = soup.find_all('p')
-        text = " ".join(p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30)
+        text = article_paragraph_text(soup)
         if len(text) < MIN_ARTICLE_CHARS:
             return None, None
         return text, extract_article_images(soup, url)
@@ -257,6 +294,12 @@ def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
             continue
         if any(bl.lower() in haystack.lower() for bl in blacklist):
             continue
+        # موضوع خدمي (قنوات ناقلة/مشاهدة/تردد/موعد بس) مش خبر كورة: يترفض
+        # حتى لو فيه اسم منتخب/نادي، وده اللي عدّى «طريقة مشاهدة مصر ومالاوي»
+        _svc, _why = is_service_topic(topic)
+        if _svc:
+            print(f"   ⏭️ موضوع خدمي مرفوض: {topic} ({_why})")
+            continue
         if is_duplicate_title(topic, history_links):
             print(f"   ⏭️ خبر مكرر بصياغة مختلفة: {topic}")
             continue
@@ -282,7 +325,23 @@ def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
                 continue
             if is_duplicate_title(news['title'], history_links):
                 continue
+            # مقال خدمي أو ملوش علاقة بموضوع الترند (عناوين جانبية) ميدخلش
+            _svc, _why = is_service_topic(news['title'])
+            if _svc:
+                print(f"   ⏭️ مقال خدمي مرفوض: {news['title'][:60]} ({_why})")
+                continue
+            _topic_words = {w for w in trend_slug(topic).split()
+                            if len(w) >= 3 and w not in TITLE_STOPWORDS}
+            _news_words = set(trend_slug(news['title']).split())
+            if _topic_words and not (_topic_words & _news_words):
+                print(f"   ⏭️ مقال ملوش علاقة بالترند: {news['title'][:60]}")
+                continue
             text, image_urls = fetch_article(url)
+            if text:
+                _svc, _why = is_service_topic(news['title'], text)
+                if _svc:
+                    print(f"   ⏭️ محتوى خدمي مرفوض: {news['title'][:60]} ({_why})")
+                    continue
             if text and any(text[:200] == a['text'][:200] for a in articles):
                 continue
             if text:
