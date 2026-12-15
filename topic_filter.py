@@ -11,6 +11,7 @@ topic_filter.py — فلترة المواضيع الخدمية وتنقية ال
 - مفيش عناوين/مواضيع جانبية مش من الخبر المختار (طقس، تعليم، سياسة...)
 - مفيش محور خدمي (قنوات/تردد/مشاهدة مجانية/اشتراك)
 - مفيش ادعاء «اليوم/النهارده» لو المصدر بيقول تاريخ مختلف صراحة
+- اللغة عربي أساسًا في السكربت والعنوان والوصف (مفيش مخرج إنجليزي يعدي)
 
 الدوال نقية (من غير شبكة/ملفات) عشان تتختبر محلياً بأمثلة.
 """
@@ -183,13 +184,58 @@ def _cairo_today():
         return date.today()
 
 
+_AR_LETTER = re.compile(r'[\u0621-\u064A\u066E-\u06D3]')
+_LATIN_LETTER = re.compile(r'[A-Za-z]')
+
+
+def arabic_share(text):
+    """نسبة الحروف العربية من مجموع الحروف العربية+اللاتينية (0..1)"""
+    t = text or ""
+    ar = len(_AR_LETTER.findall(t))
+    la = len(_LATIN_LETTER.findall(t))
+    if ar + la == 0:
+        return 0.0
+    return ar / (ar + la)
+
+
+# حدود اللغة: السكربت/الوصف عربي شبه كامل (أسماء أجنبية قليلة بحروف
+# لاتينية مسموحة)، والعنوان أقصر فحدّه أخف شوية عشان اسم نادي/لاعب.
+_LANGUAGE_FIELDS = [
+    ("video_script", "سكربت الفيديو", 0.80),
+    ("shorts_script", "سكربت الشورت", 0.80),
+    ("video_title", "عنوان الفيديو", 0.65),
+    ("shorts_title", "عنوان الشورت", 0.65),
+    ("video_description", "وصف الفيديو", 0.75),
+    ("facebook_post", "بوست فيسبوك", 0.75),
+]
+
+
+def language_problems(content):
+    """
+    مشاكل لغة صارمة: أي حقل مش عربي أساسًا (إنجليزي أو مخلوط تقيل)
+    يترفض ويتجرب موديل تاني — مفيش نشر بإنجليزي على قناة عربية.
+    الحقول الفاضية بتتخطى (غيابها مشكلة تانية بيعالجها باقي الكود).
+    """
+    probs = []
+    for key, label, min_share in _LANGUAGE_FIELDS:
+        val = (content.get(key) or "").strip()
+        if not val:
+            continue
+        share = arabic_share(val)
+        if share < min_share:
+            probs.append(
+                f"{label} مش عربي (نسبة العربي {share:.0%} "
+                f"والحد {min_share:.0%}): {val[:60]}")
+    return probs
+
+
 def script_hard_problems(content, source_text, today=None):
     """
     مشاكل صارمة في المحتوى المولّد: وجود أي واحدة يعني السكربت ميتنشرش
     (إعادة توليد بموديل تاني، ومش بيتحفظ كـ«أفضل مرشح» بملاحظات).
     content: dict فيه video_title/shorts_title/video_script/shorts_script
     """
-    probs = []
+    probs = language_problems(content)
     title = (content.get("video_title") or "") + " " + (content.get("shorts_title") or "")
     script = (content.get("video_script") or "") + "\n" + (content.get("shorts_script") or "")
     norm_title = normalize_ar(title)

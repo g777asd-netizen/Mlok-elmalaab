@@ -27,8 +27,10 @@ EGYPTIAN_DIRECTIVE = (
     "Foreign player and club names are pronounced the way Egyptians say them on TV. "
     "The transcript is written in Egyptian Arabic (ar-EG). Speak ONLY Arabic from the first word to the last, "
     "never English, and pronounce every foreign name with an Egyptian accent, not an English one. "
-    "Read ONLY the text after the line TRANSCRIPT, do not read these instructions.\n"
-    "TRANSCRIPT:\n"
+    "These instructions are NOT part of the transcript and must never be spoken aloud. "
+    "Start speaking directly with the first Arabic word of the transcript, with no preamble, "
+    "no introduction and no English words at all.\n"
+    "#### TRANSCRIPT\n"
 )
 
 MAX_SEGMENT_CHARS = 450
@@ -69,8 +71,50 @@ def _pcm_to_wav(pcm_bytes, out_path, sample_rate=24000):
         wf.writeframes(pcm_bytes)
 
 
-def _is_arabic_speech(wav_path):
-    """يسأل Gemini: المقطع مقروء بالعربي ولا لأ. لو الفحص نفسه فشل نقبل المقطع (ما نوقفش الشغل)."""
+# عبارات تسريب تعليمات الأداء لو اتقالت بصوت عالي في بداية المقطع
+_LEAK_PHRASES = (
+    "transcript", "instructions", "do not read", "read only",
+    "cairene", "egyptian colloquial", "cairo accent", "football commentator",
+    "speak only arabic", "glottal stop", "modern standard arabic",
+    "pronounce", "preamble",
+)
+
+
+def _leak_in_transcript(transcript):
+    """يرجع سبب الرفض لو النص المستخرج من الصوت فيه إنجليزي/تعليمات متسربة."""
+    t = (transcript or "").strip()
+    if not t:
+        return "فحص الصوت رجّع نص فاضي"
+    low = t.lower()
+    hits = [p for p in _LEAK_PHRASES if p in low]
+    if hits:
+        return "تسريب تعليمات صوت: " + ", ".join(hits[:3])
+    latin_words = re.findall(r"[A-Za-z]{2,}", t)
+    if len(latin_words) >= 4:
+        return f"كلام إنجليزي في الصوت ({len(latin_words)} كلمة): " + " ".join(latin_words[:6])
+    return ""
+
+
+def _duration_problem(text, seconds):
+    """مقطع أطول بكتير من المتوقع لنصه = غالبًا التعليمات اتقالت قبله."""
+    # العربي بيتقال حوالي 10-15 حرف/ثانية؛ الحد ده سخي جدًا
+    max_seconds = len(text) / 6.5 + 8
+    if seconds > max_seconds:
+        return f"صوت طويل مشبوه ({seconds:.1f}ث لنص {len(text)} حرف، الحد {max_seconds:.0f}ث)"
+    return ""
+
+
+class _SpeechRejected(RuntimeError):
+    pass
+
+
+def _check_speech_clean(wav_path):
+    """
+    يفرّغ المقطع نصيًا بـ Gemini ويرفضه لو فيه إنجليزي/تعليمات متسربة.
+    فحص اللغة العام القديم كان بيعدي لأن أغلب المقطع عربي بعد التسريب.
+    لو الفحص نفسه فشل على كل الموديلات: نرفض المقطع (fail-closed)
+    عشان مفيش تسريب يتنشر، والمحاولة اللي بعدها/الاحتياطي بيكملوا.
+    """
     try:
         from google import genai
         from google.genai import types
@@ -84,21 +128,22 @@ def _is_arabic_speech(wav_path):
                 r = client.models.generate_content(
                     model=m,
                     contents=[types.Part.from_bytes(data=audio, mime_type="audio/wav"),
-                              "What language is spoken in this audio? Answer with exactly one word: ARABIC if the speech is Arabic, ENGLISH if it is English, OTHER for anything else."],
-                    config=types.GenerateContentConfig(temperature=0, max_output_tokens=10),
+                              "Transcribe this audio verbatim, exactly as spoken, including any English words. "
+                              "Output only the transcript, nothing else."],
+                    config=types.GenerateContentConfig(temperature=0, max_output_tokens=2000),
                 )
-                ans = (r.text or "").strip().upper()
-                print(f"🔎 فحص لغة المقطع ({m}): {ans}")
-                if "ARABIC" in ans:
-                    return True
-                if "ENGLISH" in ans or "OTHER" in ans:
-                    return False
+                transcript = (r.text or "").strip()
+                if not transcript:
+                    continue
+                problem = _leak_in_transcript(transcript)
+                print(f"🔎 فحص تسريب الصوت ({m}): {'مرفوض - ' + problem if problem else 'نضيف'}")
+                return problem
             except Exception as e:
                 mark_dead(m, e)
                 continue
     except Exception as e:
-        print(f"ℹ️ فحص اللغة اتخطى: {str(e)[:100]}")
-    return True
+        print(f"⚠️ فحص تسريب الصوت فشل: {str(e)[:100]}")
+    return "فحص تسريب الصوت مش متاح (fail-closed)"
 
 
 def _synth_gemini_segment(text, out_wav):
@@ -131,14 +176,19 @@ def _synth_gemini_segment(text, out_wav):
                 # حماية: مقطع قصير جداً بالنسبة للنص معناه إن النموذج رجّع صوت ناقص
                 seconds = len(data) / (24000 * 2)
                 if seconds < max(1.0, len(text) / 30.0):
-                    raise RuntimeError(f"صوت قصير مشبوه ({seconds:.1f}ث لنص {len(text)} حرف)")
+                    raise _SpeechRejected(f"صوت قصير مشبوه ({seconds:.1f}ث لنص {len(text)} حرف)")
+                _dur = _duration_problem(text, seconds)
+                if _dur:
+                    raise _SpeechRejected(_dur)
                 _pcm_to_wav(data, out_wav)
-                if not _is_arabic_speech(out_wav):
-                    raise RuntimeError("المقطع اتقرا بغير العربي")
+                _problem = _check_speech_clean(out_wav)
+                if _problem:
+                    raise _SpeechRejected(_problem)
                 return True
             except Exception as e:
                 last_err = e
-                mark_dead(tts_model, e)
+                if not isinstance(e, _SpeechRejected):
+                    mark_dead(tts_model, e)
                 if is_dead(tts_model):
                     print(f"⚠️ موديل الصوت {tts_model} مش متاح، هجرب اللي بعده: {str(e)[:120]}")
                     break

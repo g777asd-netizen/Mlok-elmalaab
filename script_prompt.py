@@ -26,6 +26,10 @@ SYSTEM_MSG = (
  "Egypt national team, Real Madrid, Barcelona, Premier League, Champions League, transfers). "
  "Never write about TV channels, frequencies, how to watch, free streaming or subscriptions, "
  "and never add side headlines or topics that are not the one chosen story. "
+ "ALL output fields (titles, scripts, description, hashtags, facebook post) must be in Arabic only — "
+ "Egyptian colloquial for scripts, simple Arabic for titles/description. Foreign names are written in "
+ "Arabic script as pronounced in Egypt. Never output English sentences, even if the source is English: "
+ "translate the story into Arabic. "
  "Never call a match or event 'today' unless the source explicitly dates it today; "
  "if the source gives a different date, use that date or no date at all."
 )
