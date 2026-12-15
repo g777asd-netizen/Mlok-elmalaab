@@ -9,7 +9,7 @@ import sys
 import time
 import pickle
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 import PIL.Image
 from PIL import ImageOps, ImageFilter, ImageDraw, ImageFont
@@ -44,7 +44,7 @@ from pronunciation import script_problems, numbers_to_words, egyptianize, drop_s
 from llm_utils import groq_models, gemini_models, groq_json, gemini_json, is_dead
 from script_review import gemini_review
 from visuals import validate_visuals
-from trending import find_trending_topic, trend_slug
+from trending import find_trending_topic, trend_slug, title_fingerprint, is_duplicate_title
 import sources_extra
 from music_bed import render_music_bed
 
@@ -239,6 +239,59 @@ def save_next_video_type(next_type):
     print(f"🔁 التشغيلة القادمة: {'موضوع ترندي' if next_type == 'trending' else 'خبر من مصدر'}")
 
 
+# ====================== حارس الـ cron الاحتياطي ======================
+# الـ workflow فيه جدولة احتياطية (schedule) بعد الميعاد الأساسي بـ23 دقيقة،
+# لكن GitHub بيأخرها أحيانًا ساعات فبتتحول لتشغيلة نشر زيادة.
+# الحارس ده بيشتغل جوه الكود (لأن تعديل ملف الـ workflow نفسه مش متاح)
+# وبيتخطى التشغيلة المجدولة المتأخرة أو القريبة من تشغيلة سابقة.
+# التشغيل اليدوي/الخارجي (workflow_dispatch) والمحلي ميتأثروش إطلاقًا.
+BACKUP_SLOTS_UTC = [(10, 23), (15, 23), (19, 23), (21, 53)]
+BACKUP_WINDOW_MINUTES = 90
+BACKUP_MIN_GAP_MINUTES = 180
+
+
+def scheduled_backup_skip_reason(now_utc, event_name, last_updated_utc):
+    """سبب تخطي التشغيلة المجدولة الاحتياطية، أو None لو تكمل عادي."""
+    if event_name != 'schedule':
+        return None
+    nearest = min(
+        abs((now_utc - now_utc.replace(hour=h, minute=m, second=0, microsecond=0)).total_seconds())
+        for h, m in BACKUP_SLOTS_UTC
+    ) / 60
+    if nearest > BACKUP_WINDOW_MINUTES:
+        return (f"الوقت الحالي {now_utc.strftime('%H:%M')} UTC بعيد {nearest:.0f} دقيقة "
+                f"عن أقرب ميعاد احتياطي مقصود (الحد {BACKUP_WINDOW_MINUTES} دقيقة)")
+    if last_updated_utc is not None:
+        gap = (now_utc - last_updated_utc).total_seconds() / 60
+        if 0 <= gap < BACKUP_MIN_GAP_MINUTES:
+            return (f"آخر تشغيلة مسجلة من {gap:.0f} دقيقة بس "
+                    f"(الحد الأدنى {BACKUP_MIN_GAP_MINUTES} دقيقة)")
+    return None
+
+
+def _last_state_update_utc():
+    """آخر تحديث مسجل في rotation_state.json (وقت UTC على الـ runner) أو None."""
+    try:
+        with open(ROTATION_FILE, 'r', encoding='utf-8') as f:
+            raw = json.load(f).get('updated_at')
+        return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+def backup_cron_guard():
+    """True لو التشغيلة الحالية مجدولة احتياطية ولازم تتخطى من غير نشر."""
+    reason = scheduled_backup_skip_reason(
+        datetime.now(timezone.utc),
+        os.environ.get('GITHUB_EVENT_NAME', ''),
+        _last_state_update_utc(),
+    )
+    if reason:
+        print(f"⏭️ تخطي التشغيلة المجدولة الاحتياطية من غير نشر: {reason}")
+        return True
+    return False
+
+
 # ====================== نظام ترتيب المصادر (محسن) ======================
 def get_current_source_index():
     """الحصول على رقم المصدر الحالي من الملف"""
@@ -362,6 +415,20 @@ def save_failed_link(link, source_name, reason):
     print(f"📝 تم تسجيل رابط فاشل ({reason}): {link}")
 
 
+def load_failed_links():
+    """تحميل روابط failed_links.json لاستبعادها من الاختيار (كانت بتتكتب بس ومبتتقراش)"""
+    if os.path.exists(FAILED_LINKS_FILE):
+        try:
+            with open(FAILED_LINKS_FILE, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+                if isinstance(data, list):
+                    return {item['link'] for item in data
+                            if isinstance(item, dict) and 'link' in item}
+        except Exception as e:
+            print(f"⚠️ خطأ في قراءة الروابط الفاشلة: {e}")
+    return set()
+
+
 # ====================== دوال التنظيف ======================
 def clean_text_strict(text):
     """تنظيف النص من الحروف الإنجليزية والرموز الغريبة"""
@@ -424,7 +491,7 @@ MAX_SEARCH_SECONDS = 240  # 4 دقائق كحد أقصى لمرحلة البحث
 
 def find_best_news():
     """البحث عن أفضل خبر بالترتيب - بتجرب كل المصادر في نفس التشغيلة قبل ما توقف، مع حد زمني أقصى"""
-    history = load_history()
+    history = load_history() | load_failed_links()
 
     total_sources = len(SOURCES)
     attempts = 0
@@ -496,6 +563,9 @@ def find_best_news():
                         break
                     data = get_article_content(chosen_link)
 
+                    if data and is_duplicate_title(data.get('title', ''), history):
+                        print(f"   ⏭️ خبر مكرر بصياغة مختلفة: {data.get('title', '')[:70]}")
+                        continue
                     if data and len(data['text']) > 800:
                         title_check = data['title'].lower()
                         has_keyword = False
@@ -679,7 +749,7 @@ async def generate_audio(text, output_file):
 SHORTS_MAX_SECONDS = 58.0
 YT_SHORTS_LIMIT_SECONDS = 180.0   # حد يوتيوب للشورتس ٣ دقايق (support.google.com/youtube/answer/15424877)
 
-def enforce_shorts_duration(audio_path):
+def enforce_shorts_duration(audio_path, max_seconds=SHORTS_MAX_SECONDS):
     """لو صوت الشورتس عدّى الحد، يتسرّع قليلاً (atempo) ليدخل في حدود يوتيوب شورتس"""
     try:
         import subprocess
@@ -688,10 +758,10 @@ def enforce_shorts_duration(audio_path):
              "-of", "default=noprint_wrappers=1:nokey=1", audio_path],
             capture_output=True, text=True, timeout=30)
         duration = float(probe.stdout.strip())
-        if duration <= SHORTS_MAX_SECONDS:
+        if duration <= max_seconds:
             return
-        factor = duration / SHORTS_MAX_SECONDS
-        print(f"⏱️ صوت الشورتس {duration:.1f}ث — تسريع ×{factor:.2f} ليدخل في حد {SHORTS_MAX_SECONDS:.0f}ث")
+        factor = duration / max_seconds
+        print(f"⏱️ صوت الشورتس {duration:.1f}ث — تسريع ×{factor:.2f} ليدخل في حد {max_seconds:.0f}ث")
         tmp = audio_path + ".fast.mp3"
         subprocess.run(
             ["ffmpeg", "-y", "-i", audio_path, "-filter:a", f"atempo={factor:.4f}",
@@ -711,16 +781,30 @@ def _audio_duration(path):
     return float(p.stdout.strip())
 
 
-async def prepare_shorts_audio(script, long_audio, out_audio):
-    """الشورتس بنفس السكريبت والصوت بالظبط، بنفس الطول من غير قطع ولا تسريع.
-    لو الصوت أطول من ٣ دقايق يوتيوب مش هيصنفه Short (هيتحسب فيديو عادي) بس بيترفع زي ما هو."""
+async def prepare_shorts_audio(shorts_script, long_script, long_audio, out_audio):
+    """صوت الشورتس من shorts_script القصير (٣٠-٤٥ ثانية) عشان يبقى Short فعلياً
+    أقل من ٣ دقايق. لو السكريبت القصير مش متاح أو توليد صوته فشل،
+    نرجع لصوت الفيديو الطويل زي السلوك القديم من غير ما التشغيلة تقع."""
     import shutil
+    script = (shorts_script or "").strip()
+    if len(script) >= 40:
+        try:
+            await generate_audio(script, out_audio)
+            dur = _audio_duration(out_audio)
+            if dur > YT_SHORTS_LIMIT_SECONDS:
+                enforce_shorts_duration(out_audio, max_seconds=175.0)
+                dur = _audio_duration(out_audio)
+            print(f"✅ صوت الشورتس من السكريبت القصير: {dur:.0f} ثانية")
+            return script, dur
+        except Exception as e:
+            print(f"⚠️ فشل توليد صوت الشورتس القصير ({e}) — هرجع لصوت الفيديو الطويل")
+    else:
+        print("⚠️ shorts_script مش متاح أو قصير جداً — هرجع لصوت الفيديو الطويل")
     shutil.copy(long_audio, out_audio)
     dur = _audio_duration(out_audio)
     if dur > YT_SHORTS_LIMIT_SECONDS:
-        print(f"ℹ️ مدة الشورتس {dur:.0f} ثانية، أكتر من ٣ دقايق: يوتيوب مش هيصنفه Short وهيظهر كفيديو عادي، "
-              "بس اترفع زي ما طلبت بنفس الطول.")
-    return script, dur
+        print(f"ℹ️ مدة الشورتس {dur:.0f} ثانية، أكتر من ٣ دقايق: يوتيوب مش هيصنفه Short وهيظهر كفيديو عادي.")
+    return long_script, dur
 
 # ====================== الشرائح من السكريبت ======================
 def derive_slide_lines(script, max_slides, max_chars=170):
@@ -1095,14 +1179,12 @@ def pick_manual_content():
 
 def pick_content():
     """
-    يختار محتوى التشغيلة حسب نظام التناوب:
-    فيديو عن موضوع ترندي (مع مصادره) ثم فيديو من خبر مصدر، بالتناوب.
-    لو النوع المطلوب فشل، يحاول النوع الآخر في نفس التشغيلة.
-    يرجع (payload, used_mode) أو (None, None)
+    يختار محتوى التشغيلة: الترندات أولاً دائماً في كل تشغيلة تلقائية،
+    ومسار المصادر (scraping) fallback بس لو مفيش ترند صالح/جديد
+    أو فشل توليد محتواه. يرجع (payload, ai, used_mode) أو (None, None, None)
     """
-    next_type = get_next_video_type()
-    order = [next_type, 'source' if next_type == 'trending' else 'trending']
-    history = load_history()
+    order = ['trending', 'source']
+    history = load_history() | load_failed_links()
 
     for mode in order:
         print(f"\n🎯 نوع التشغيلة: {'موضوع ترندي' if mode == 'trending' else 'خبر من مصدر'}")
@@ -1156,6 +1238,9 @@ async def main():
     print(f"📊 عدد المصادر: {len(SOURCES)}")
     print("=" * 60)
 
+    if backup_cron_guard():
+        return
+
     ensure_fonts()
 
     if (os.environ.get('MANUAL_URL') or '').strip() or (os.environ.get('MANUAL_KEYWORD') or '').strip():
@@ -1196,8 +1281,9 @@ async def main():
     print("\n🎙️ توليد الصوت للفيديو الطويل...")
     await generate_audio(ai['video_script'], video_audio)
 
-    print("\n🎙️ تجهيز صوت الشورتس (نفس سكريبت وصوت الفيديو الطويل)...")
-    ai['shorts_script'], _short_dur = await prepare_shorts_audio(ai['video_script'], video_audio, shorts_audio)
+    print("\n🎙️ تجهيز صوت الشورتس (من السكريبت القصير)...")
+    ai['shorts_script'], _short_dur = await prepare_shorts_audio(
+        ai.get('shorts_script', ''), ai['video_script'], video_audio, shorts_audio)
 
     kicker = "الأكثر بحثاً الآن" if used_mode == 'trending' else "آخر الأخبار"
 
@@ -1280,6 +1366,8 @@ async def main():
                     save_history(s['url'], s['source'])
         else:
             save_history(payload['url'], payload['source_name'])
+        # بصمة العنوان لمنع تكرار نفس الخبر بصياغات مختلفة من مصادر تانية
+        save_history(title_fingerprint(payload['title']), payload['source_name'])
 
         # قلب التناوب للتشغيلة القادمة — التشغيل اليدوي ميغيّرش التناوب
         if used_mode == 'manual':
