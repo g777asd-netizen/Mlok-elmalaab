@@ -40,7 +40,8 @@ from groq import Groq
 from branding import (create_thumbnail, ensure_fonts, build_animated_clip)
 from gemini_voice import generate_voice
 from script_prompt import SYSTEM_MSG, build_prompt, polish_script, clean_script_keep_tashkeel
-from pronunciation import script_problems, numbers_to_words, egyptianize, drop_suspicious_sentences
+from pronunciation import (script_problems, numbers_to_words, egyptianize,
+                           drop_suspicious_sentences, prepare_for_speech)
 from llm_utils import groq_models, gemini_models, groq_json, gemini_json, is_dead
 from script_review import gemini_review
 from visuals import validate_visuals
@@ -68,7 +69,7 @@ CHANNEL_NAME_EN = "Kings of the Stadium"
 
 # إعدادات الشرائح والموسيقى
 CROSSFADE_SEC = 0.5
-INTRO_DURATION = 3.0
+INTRO_DURATION = 1.5   # مقدمة أقصر؛ الصوت يبدأ بعدها بنفس الثابت فالمزامنة محفوظة
 OUTRO_DURATION = 3.5
 MAX_LONG_SLIDES = 40
 MAX_SHORT_SLIDES = 12
@@ -247,9 +248,6 @@ def save_next_video_type(next_type):
 # التشغيل اليدوي/الخارجي (workflow_dispatch) والمحلي ميتأثروش إطلاقًا.
 BACKUP_SLOTS_UTC = [(10, 23), (15, 23), (19, 23), (21, 53)]
 BACKUP_WINDOW_MINUTES = 90
-# ١٢٠ دقيقة كافية لمنع تكرار نفس الـ slot (نافذة القبول ±٩٠ دقيقة حوالين
-# الميعاد الاحتياطي)، وبتحافظ على احتياطي 21:53 UTC لو أساسي 21:30 فات
-# بعد نجاح تشغيلة 19:00 UTC.
 BACKUP_MIN_GAP_MINUTES = 120
 
 
@@ -457,9 +455,9 @@ def strip_meta_mentions(text):
     return re.sub(r"\s+", " ", " ".join(kept)).strip()
 
 
-# ====================== استخراج المحتوى (نص فقط — بلا صور) ======================
+# ====================== استخراج المحتوى (نص + صورة المقال الرئيسة) ======================
 def get_article_content(url):
-    """استخراج عنوان ومحتوى المقال من الرابط — لا يتم تحميل أي صور"""
+    """استخراج عنوان ومحتوى المقال وصورته الرئيسة (og:image) من الرابط"""
     try:
         headers = {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
@@ -480,10 +478,14 @@ def get_article_content(url):
         if len(text_content) < 500:
             return None
 
+        from trending import extract_article_images
+        _imgs = extract_article_images(soup, url)
         return {
             'title': title,
             'text': text_content,
-            'url': url
+            'url': url,
+            'image_url': _imgs[0] if _imgs else None,
+            'image_urls': _imgs,
         }
     except Exception as e:
         return None
@@ -649,6 +651,10 @@ def _finalize_content(content, article_text, model):
 
     content['hashtags'] = tags[:15]
 
+    # عنوان أقصر وأقوى: ٧ كلمات كحد أقصى من غير قصّ مضلل في منتصف المعنى
+    _tw = content['video_title'].split()
+    if len(_tw) > 7:
+        content['video_title'] = " ".join(_tw[:7])
     if len(content['video_title']) > 60:
         content['video_title'] = content['video_title'][:57].rsplit(' ', 1)[0] + "..."
 
@@ -811,7 +817,10 @@ async def prepare_shorts_audio(shorts_script, long_script, long_audio, out_audio
 
 # ====================== الشرائح من السكريبت ======================
 def derive_slide_lines(script, max_slides, max_chars=170):
-    """اشتقاق أسطر الشرائح من جُمل السكريبت نفسه (تطابق تام مع التعليق الصوتي)"""
+    """اشتقاق أسطر الشرائح من جُمل السكريبت نفسه (تطابق تام مع التعليق الصوتي).
+    النص المعروض بيتمصرن ويتشال منه التشكيل عشان الكابشن يطابق المنطوق
+    (الآن -> دلوقتي، لقد/سوف بيتحذفوا في النطق)؛ الأرقام تفضل أرقام للقراءة."""
+    script = egyptianize(re.sub(r"[\u064B-\u0652\u0640]", "", script))
     sentences = [s.strip() for s in re.split(r'(?<=[\.!\?؟])\s+', script.replace('\n', ' '))
                  if len(s.strip()) > 2]
     if not sentences:
@@ -838,19 +847,76 @@ def derive_slide_lines(script, max_slides, max_chars=170):
     return slides
 
 
+def _spoken_weight(text):
+    """وزن زمن نطق النص فعلياً: بعد prepare_for_speech (أرقام كلمات،
+    مصرنة، حذف لقد/سوف) ومن غير تشكيل، + وقفات علامات الترقيم.
+    ده أساس توقيت الشرائح — طول النص المعروض كان بيخلي الكابشن يسبق
+    أو يتأخر عن الصوت ويتراكم الفرق شريحة بعد شريحة."""
+    spoken = re.sub(r"[\u064B-\u0652\u0640]", "", prepare_for_speech(text))
+    weight = len(spoken.replace(" ", "")) + 2.0 * len(spoken.split())
+    weight += 4.0 * spoken.count("،") + 5.0 * spoken.count("؛")
+    weight += 8.0 * sum(spoken.count(c) for c in ".!؟?")
+    return max(weight, 10.0)
+
+
 def _slide_durations(slide_texts, total_seconds):
-    """توزيع مدة الشرائح بالتناسب مع طول نص كل شريحة"""
-    weights = [max(len(t), 20) for t in slide_texts]
+    """توزيع مدة الشرائح بالتناسب مع زمن نطق كل شريحة (مش طولها المعروض)"""
+    weights = [_spoken_weight(t) for t in slide_texts]
     total_w = sum(weights)
     durations = [total_seconds * w / total_w for w in weights]
-    durations = [max(2.5, d) for d in durations]
+    durations = [max(1.0, d) for d in durations]
     scale = total_seconds / sum(durations)
     return [d * scale for d in durations]
 
 
+def _align_durations_to_pauses(durations, audio_path):
+    """محاذاة حدود الشرائح على الوقفات الحقيقية في الصوت (silencedetect)
+    من غير أي تغيير في الصوت نفسه: توليد الصوت زي ما هو حرفياً،
+    والشرائح هي اللي بتتحرك لحدود الجمل الفعلية. أي فشل = التوزيع
+    التقريبي بأوزان النطق زي ما هو."""
+    if len(durations) < 2:
+        return durations
+    try:
+        import subprocess
+        r = subprocess.run(
+            ["ffmpeg", "-i", audio_path, "-af",
+             "silencedetect=noise=-35dB:d=0.18", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=120)
+        starts = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", r.stderr)]
+        ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r.stderr)]
+        mids = sorted((s + e) / 2 for s, e in zip(starts, ends) if e - s >= 0.18)
+        if not mids:
+            return durations
+        total = sum(durations)
+        bounds, acc = [], 0.0
+        for d in durations[:-1]:
+            acc += d
+            bounds.append(acc)
+        aligned, prev = [], 0.0
+        for i, b in enumerate(bounds):
+            window = min(2.5, 0.4 * min(durations[i], durations[i + 1]) + 0.8)
+            near = [m for m in mids if abs(m - b) <= window and m > prev + 0.8]
+            chosen = min(near, key=lambda m: abs(m - b)) if near else b
+            chosen = min(max(chosen, prev + 0.8), total - 0.8 * (len(bounds) - i))
+            aligned.append(chosen)
+            prev = chosen
+        out, prev = [], 0.0
+        for b in aligned + [total]:
+            out.append(b - prev)
+            prev = b
+        moved = sum(abs(a - b) for a, b in zip(out, durations))
+        print(f"🎯 محاذاة الشرائح على وقفات الصوت: {len(mids)} وقفة، "
+              f"إجمالي تصحيح {moved:.1f} ثانية")
+        return out
+    except Exception as e:
+        print(f"⚠️ محاذاة الوقفات فشلت ({e}) — التوقيت بأوزان النطق بس")
+        return durations
+
+
 # ====================== إنشاء الفيديو بالشرائح + الموسيقى ======================
 def create_slideshow_video(slide_texts, audio_path, output_path, width, height,
-                           is_shorts, title=None, kicker="", visuals=None):
+                           is_shorts, title=None, kicker="", visuals=None, hero_image=None, hero_images=None,
+                           stock_clips=None):
     """
     فيديو من شرائح أصلية التصميم (بدون أي صورة خارجية):
     بطاقة افتتاحية + شرائح المحتوى بحركة زوم هادئة وانتقالات ناعمة + بطاقة ختامية،
@@ -867,13 +933,15 @@ def create_slideshow_video(slide_texts, audio_path, output_path, width, height,
         print(f"⏱️ مدة التعليق: {content_dur:.1f} ثانية ({content_dur/60:.2f} دقيقة)")
 
         durations = _slide_durations(slide_texts, content_dur)
+        durations = _align_durations_to_pauses(durations, audio_path)
         intro_d = 0.0 if is_shorts else INTRO_DURATION
         outro_d = 0.0 if is_shorts else OUTRO_DURATION
         date_str = datetime.now().strftime("%Y/%m/%d")
         final, total_dur = build_animated_clip(
             slide_texts, durations, width, height, is_shorts,
             title=title or CHANNEL_NAME_AR, kicker=kicker, date_str=date_str,
-            intro=intro_d, outro=outro_d, visuals=visuals)
+            intro=intro_d, outro=outro_d, visuals=visuals, stock_clips=stock_clips,
+            hero_images=hero_images or ([hero_image] if hero_image else None))
         print(f"🎞️ {len(slide_texts)} مشهد متحرك — المدة الكلية: {total_dur:.1f} ثانية")
 
         # موسيقى خلفية أصلية بطول الفيديو بالظبط
@@ -1180,6 +1248,87 @@ def pick_manual_content():
     return payload, ai, 'manual'
 
 
+def download_hero_images(payload, limit=15):
+    """تحميل صور الخبر من مصدره (الرئيسة + صور المقال) والتحقق من كل واحدة.
+    يرجع قائمة مسارات صالحة (ممكن فاضية = العنصر الفيكتور) ومبيوقعش التشغيلة."""
+    try:
+        from urllib.parse import urlparse
+        urls = list((payload or {}).get('image_urls') or [])
+        if (payload or {}).get('image_url') and payload['image_url'] not in urls:
+            urls.insert(0, payload['image_url'])
+        if not urls:
+            page = (payload or {}).get('url') or ''
+            host = urlparse(page).netloc.lower()
+            if page.startswith('http') and not any(
+                    d in host for d in ('youtube.', 'youtu.be', 'facebook.',
+                                        'tiktok.', 'twitter.', 'x.com', 'instagram.')):
+                r = requests.get(page, headers={'User-Agent': 'Mozilla/5.0'}, timeout=10)
+                from trending import extract_article_images
+                urls = extract_article_images(
+                    BeautifulSoup(r.content, 'html.parser'), page)
+        saved, seen_sig, seen_hash = [], set(), []
+
+        def _phash(path):
+            g = PIL.Image.open(path).convert('L').resize((8, 8))
+            px = list(g.getdata())
+            avg = sum(px) / len(px)
+            return tuple(1 if v > avg else 0 for v in px)
+        for idx, image_url in enumerate(urls[:limit + 10]):
+            if len(saved) >= limit:
+                break
+            got = _download_one_hero(image_url, f"hero_image_{idx}.jpg", payload)
+            if got:
+                sig = (os.path.getsize(got), PIL.Image.open(got).size)
+                ph = _phash(got)
+                if sig in seen_sig or any(
+                        sum(a != b for a, b in zip(ph, old)) <= 5
+                        for old in seen_hash):
+                    os.remove(got)
+                    continue
+                seen_sig.add(sig)
+                seen_hash.append(ph)
+                saved.append(got)
+        if saved:
+            print(f"🖼️ صور الخبر الجاهزة: {len(saved)}")
+        return saved
+    except Exception as e:
+        print(f"🖼️ تعذر تحميل صور الخبر ({e}) — هيتستخدم العنصر الفيكتور")
+        return []
+
+
+def _download_one_hero(image_url, out_path, payload):
+    try:
+        if not image_url or not image_url.startswith('http'):
+            return None
+        r = requests.get(image_url, headers={'User-Agent': 'Mozilla/5.0'},
+                         timeout=15, stream=True)
+        r.raise_for_status()
+        ctype = (r.headers.get('Content-Type') or '').lower()
+        if ctype and not ctype.startswith('image/'):
+            print(f"🖼️ صورة الخبر مرفوضة: نوع غير صورة ({ctype})")
+            return None
+        data = r.raw.read(8 * 1024 * 1024 + 1, decode_content=True)
+        if len(data) < 15 * 1024 or len(data) > 8 * 1024 * 1024:
+            print(f"🖼️ صورة الخبر مرفوضة: حجم غير مناسب ({len(data) // 1024}KB)")
+            return None
+        import io
+        img = PIL.Image.open(io.BytesIO(data))
+        img.verify()
+        img = PIL.Image.open(io.BytesIO(data)).convert('RGB')
+        w, h = img.size
+        if w < 600 or h < 315 or not (0.5 <= w / h <= 2.6):
+            print(f"🖼️ صورة الخبر مرفوضة: أبعاد صغيرة/غير مناسبة ({w}x{h})")
+            return None
+        if w > 1600:
+            img = img.resize((1600, int(h * 1600 / w)), PIL.Image.LANCZOS)
+        img.save(out_path, 'JPEG', quality=90)
+        print(f"🖼️ صورة الخبر جاهزة ({w}x{h}) من {payload.get('image_source_name') or payload.get('source_name') or ''}")
+        return out_path
+    except Exception as e:
+        print(f"🖼️ تعذر تحميل صورة الخبر ({e}) — هيتستخدم العنصر الفيكتور")
+        return None
+
+
 def pick_content():
     """
     يختار محتوى التشغيلة: الترندات أولاً دائماً في كل تشغيلة تلقائية،
@@ -1211,6 +1360,20 @@ def pick_content():
                     'sources': [{'source': a['source'], 'url': a['url']}
                                 for a in topic['articles']],
                 }
+                # صور نفس الخبر من مقالات الترند المختلفة (مصادر متعددة)
+                from trending import _image_key
+                _seen, _imgs, _srcs = set(), [], []
+                for a in topic['articles']:
+                    for u in a.get('image_urls') or []:
+                        if _image_key(u) not in _seen and len(_imgs) < 15:
+                            _seen.add(_image_key(u)); _imgs.append(u)
+                            if a['source'] not in _srcs:
+                                _srcs.append(a['source'])
+                if _imgs:
+                    payload['image_urls'] = _imgs
+                    payload['image_url'] = _imgs[0]
+                    payload['image_source_name'] = _srcs[0]
+                    payload['image_sources'] = _srcs
                 ai = generate_ai_content(payload)
                 if ai:
                     return payload, ai, mode
@@ -1220,6 +1383,7 @@ def pick_content():
             if article:
                 article['mode'] = 'source'
                 article['sources'] = [{'source': article['source_name'], 'url': article['url']}]
+                article['image_source_name'] = article['source_name']
                 ai = generate_ai_content(article)
                 if ai:
                     return article, ai, mode
@@ -1273,10 +1437,37 @@ async def main():
     shorts_file = "shorts.mp4"
     thumbnail_file = "thumbnail.png"
 
+    # صور نفس الخبر: من المقال + مصادر أخرى تغطي نفس الموضوع لو الصور قليلة
+    if len(payload.get('image_urls') or []) < 12:
+        try:
+            from trending import collect_cross_source_images
+            extra = collect_cross_source_images(
+                payload.get('title', ''), payload.get('image_urls') or [],
+                limit=20, time_budget=90)  # مرشحون زيادة عشان الصالح يوصل 12-15
+            if extra:
+                payload['image_urls'] = (payload.get('image_urls') or []) + [u for u, _ in extra]
+                srcs = payload.get('image_sources') or (
+                    [payload['image_source_name']] if payload.get('image_source_name') else [])
+                for _u, _s in extra:
+                    if _s not in srcs:
+                        srcs.append(_s)
+                payload['image_sources'] = srcs
+                print(f"🖼️ صور إضافية من مصادر أخرى: {len(extra)}")
+        except Exception as e:
+            print(f"🖼️ بحث صور المصادر الأخرى فشل ({e}) — الاكتفاء بصور المقال")
+    hero_images = download_hero_images(payload)
+    hero_image = hero_images[0] if hero_images else None
+    if hero_image:
+        _srcs = payload.get('image_sources') or (
+            [payload['image_source_name']] if payload.get('image_source_name') else [])
+        if _srcs:
+            ai['video_description'] = (ai['video_description'].rstrip() +
+                                       f"\n\nصور الخبر: {'، '.join(_srcs[:6])}")
+
     # الصورة المصغرة المخصصة بالهوية البصرية
     print("\n🖼️ تصميم الصورة المصغرة...")
     try:
-        create_thumbnail(ai['video_title'], thumbnail_file)
+        create_thumbnail(ai['video_title'], thumbnail_file, hero_images=hero_images)
     except Exception as e:
         print(f"⚠️ فشل تصميم الصورة المصغرة: {e}")
         thumbnail_file = None
@@ -1287,6 +1478,25 @@ async def main():
     print("\n🎙️ تجهيز صوت الشورتس (من السكريبت القصير)...")
     ai['shorts_script'], _short_dur = await prepare_shorts_audio(
         ai.get('shorts_script', ''), ai['video_script'], video_audio, shorts_audio)
+
+    # مقاطع ملاعب/جماهير مرخصة (Coverr) — فشلها لا يوقف التشغيلة
+    try:
+        from stock_clips import get_stock_clips
+        stock_clips = get_stock_clips(seed_text=payload.get('title', ''), count=2)
+    except Exception as e:
+        print(f"🎞️ المقاطع المرخصة غير متاحة ({e})")
+        stock_clips = []
+
+    # مقطع Creative Commons مرتبط بالخبر لو متاح بترخيص مؤكد (اختياري)
+    try:
+        from cc_clips import get_cc_clip
+        _cc_path, _cc_attr = get_cc_clip(payload.get('title', ''))
+        if _cc_path:
+            stock_clips = [_cc_path] + stock_clips
+            ai['video_description'] = (ai['video_description'].rstrip() +
+                                       f"\n{_cc_attr}")
+    except Exception as e:
+        print(f"🎞️ مقاطع Creative Commons غير متاحة ({e})")
 
     kicker = "الأكثر بحثاً الآن" if used_mode == 'trending' else "آخر الأخبار"
 
@@ -1304,7 +1514,9 @@ async def main():
         is_shorts=False,
         title=ai['video_title'],
         kicker=kicker,
-        visuals=ai.get('visuals')
+        visuals=ai.get('visuals'),
+        hero_images=hero_images,
+        stock_clips=stock_clips
     )
 
     print("\n🎬 إنتاج الشورتس...")
@@ -1317,7 +1529,9 @@ async def main():
         is_shorts=True,
         title=ai['shorts_title'],
         kicker=kicker,
-        visuals=ai.get('visuals')
+        visuals=ai.get('visuals'),
+        hero_images=hero_images,
+        stock_clips=stock_clips
     )
 
     something_uploaded = False
@@ -1383,6 +1597,7 @@ async def main():
 
     print("\n🧹 تنظيف الملفات المؤقتة...")
     files_to_remove = [video_audio, shorts_audio, video_file, shorts_file]
+    files_to_remove.extend(hero_images)
     if thumbnail_file:
         files_to_remove.append(thumbnail_file)
     for f in files_to_remove:
