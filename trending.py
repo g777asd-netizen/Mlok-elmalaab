@@ -41,6 +41,47 @@ def trend_slug(title):
     return t[:80]
 
 
+TITLE_STOPWORDS = {
+    "في", "من", "الى", "علي", "عن", "ما", "لا", "لم", "لن", "هو", "هي",
+    "كان", "بعد", "قبل", "عند", "بين", "غير", "كل", "اي", "هذا", "هذه",
+    "ذلك", "التي", "الذي", "مع", "او", "ان", "the", "a", "an", "of",
+    "to", "in", "on", "for", "and", "vs",
+}
+
+
+def title_fingerprint(title):
+    """بصمة عنوان مُطبّعة: كلمات مفتاحية مرتبة بعد تطبيع عربي بسيط وحذف كلمات الوقف"""
+    pre = (title or "").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا") \
+        .replace("ى", "ي").replace("ؤ", "و").replace("ئ", "ي").replace("ـ", "")
+    def _stem(w):
+        for pfx in ("بال", "فال", "لل", "ال"):
+            if w.startswith(pfx) and len(w) > len(pfx) + 2:
+                return w[len(pfx):]
+        return w
+    words = [_stem(w) for w in trend_slug(pre).split()
+             if len(w) >= 3 and w not in TITLE_STOPWORDS]
+    return "titlefp:" + " ".join(sorted(set(words)))
+
+
+def is_duplicate_title(title, history_links):
+    """نفس الخبر بصياغة مختلفة؟ مقارنة بصمة العنوان ببصمات history (تشابه جاكارد)"""
+    words = set(title_fingerprint(title)[len("titlefp:"):].split())
+    if not words:
+        return False
+    if len(words) < 3:
+        return title_fingerprint(title) in history_links
+    for entry in history_links:
+        if not entry.startswith("titlefp:"):
+            continue
+        old = set(entry[len("titlefp:"):].split())
+        if len(old) < 3:
+            continue
+        common = len(words & old)
+        if common >= 3 and common / len(words | old) >= 0.6:
+            return True
+    return False
+
+
 def _localname(tag):
     return tag.split('}')[-1]
 
@@ -115,7 +156,14 @@ def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
 
         topic = trend['topic']
         haystack = topic + " " + " ".join(n['title'] for n in trend['news'])
-        if not _matches(haystack, keywords, blacklist):
+        # شرط مشدد: الكلمة الكروية لازم تكون في عنوان الترند نفسه،
+        # مش بس في عنوان مقال مرتبط، وميكونش فيه كلمة محظورة في أي عنوان.
+        if not _matches(topic, keywords, blacklist):
+            continue
+        if any(bl.lower() in haystack.lower() for bl in blacklist):
+            continue
+        if is_duplicate_title(topic, history_links):
+            print(f"   ⏭️ خبر مكرر بصياغة مختلفة: {topic}")
             continue
 
         slug_key = "trend:" + trend_slug(topic)
@@ -136,6 +184,8 @@ def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
                 if not url:
                     continue
             if url in history_links:
+                continue
+            if is_duplicate_title(news['title'], history_links):
                 continue
             text = fetch_article_text(url)
             if text and any(text[:200] == a['text'][:200] for a in articles):
