@@ -247,7 +247,10 @@ def save_next_video_type(next_type):
 # التشغيل اليدوي/الخارجي (workflow_dispatch) والمحلي ميتأثروش إطلاقًا.
 BACKUP_SLOTS_UTC = [(10, 23), (15, 23), (19, 23), (21, 53)]
 BACKUP_WINDOW_MINUTES = 90
-BACKUP_MIN_GAP_MINUTES = 180
+# ١٢٠ دقيقة كافية لمنع تكرار نفس الـ slot (نافذة القبول ±٩٠ دقيقة حوالين
+# الميعاد الاحتياطي)، وبتحافظ على احتياطي 21:53 UTC لو أساسي 21:30 فات
+# بعد نجاح تشغيلة 19:00 UTC.
+BACKUP_MIN_GAP_MINUTES = 120
 
 
 def scheduled_backup_skip_reason(now_utc, event_name, last_updated_utc):
