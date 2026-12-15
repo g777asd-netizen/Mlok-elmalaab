@@ -40,7 +40,8 @@ from groq import Groq
 from branding import (create_thumbnail, ensure_fonts, build_animated_clip)
 from gemini_voice import generate_voice
 from script_prompt import SYSTEM_MSG, build_prompt, polish_script, clean_script_keep_tashkeel
-from pronunciation import script_problems, numbers_to_words, egyptianize, drop_suspicious_sentences
+from pronunciation import (script_problems, numbers_to_words, egyptianize,
+                           drop_suspicious_sentences, prepare_for_speech)
 from llm_utils import groq_models, gemini_models, groq_json, gemini_json, is_dead
 from script_review import gemini_review
 from visuals import validate_visuals
@@ -816,7 +817,10 @@ async def prepare_shorts_audio(shorts_script, long_script, long_audio, out_audio
 
 # ====================== الشرائح من السكريبت ======================
 def derive_slide_lines(script, max_slides, max_chars=170):
-    """اشتقاق أسطر الشرائح من جُمل السكريبت نفسه (تطابق تام مع التعليق الصوتي)"""
+    """اشتقاق أسطر الشرائح من جُمل السكريبت نفسه (تطابق تام مع التعليق الصوتي).
+    النص المعروض بيتمصرن ويتشال منه التشكيل عشان الكابشن يطابق المنطوق
+    (الآن -> دلوقتي، لقد/سوف بيتحذفوا في النطق)؛ الأرقام تفضل أرقام للقراءة."""
+    script = egyptianize(re.sub(r"[\u064B-\u0652\u0640]", "", script))
     sentences = [s.strip() for s in re.split(r'(?<=[\.!\?؟])\s+', script.replace('\n', ' '))
                  if len(s.strip()) > 2]
     if not sentences:
@@ -843,14 +847,70 @@ def derive_slide_lines(script, max_slides, max_chars=170):
     return slides
 
 
+def _spoken_weight(text):
+    """وزن زمن نطق النص فعلياً: بعد prepare_for_speech (أرقام كلمات،
+    مصرنة، حذف لقد/سوف) ومن غير تشكيل، + وقفات علامات الترقيم.
+    ده أساس توقيت الشرائح — طول النص المعروض كان بيخلي الكابشن يسبق
+    أو يتأخر عن الصوت ويتراكم الفرق شريحة بعد شريحة."""
+    spoken = re.sub(r"[\u064B-\u0652\u0640]", "", prepare_for_speech(text))
+    weight = len(spoken.replace(" ", "")) + 2.0 * len(spoken.split())
+    weight += 4.0 * spoken.count("،") + 5.0 * spoken.count("؛")
+    weight += 8.0 * sum(spoken.count(c) for c in ".!؟?")
+    return max(weight, 10.0)
+
+
 def _slide_durations(slide_texts, total_seconds):
-    """توزيع مدة الشرائح بالتناسب مع طول نص كل شريحة"""
-    weights = [max(len(t), 20) for t in slide_texts]
+    """توزيع مدة الشرائح بالتناسب مع زمن نطق كل شريحة (مش طولها المعروض)"""
+    weights = [_spoken_weight(t) for t in slide_texts]
     total_w = sum(weights)
     durations = [total_seconds * w / total_w for w in weights]
-    durations = [max(2.5, d) for d in durations]
+    durations = [max(1.0, d) for d in durations]
     scale = total_seconds / sum(durations)
     return [d * scale for d in durations]
+
+
+def _align_durations_to_pauses(durations, audio_path):
+    """محاذاة حدود الشرائح على الوقفات الحقيقية في الصوت (silencedetect)
+    من غير أي تغيير في الصوت نفسه: توليد الصوت زي ما هو حرفياً،
+    والشرائح هي اللي بتتحرك لحدود الجمل الفعلية. أي فشل = التوزيع
+    التقريبي بأوزان النطق زي ما هو."""
+    if len(durations) < 2:
+        return durations
+    try:
+        import subprocess
+        r = subprocess.run(
+            ["ffmpeg", "-i", audio_path, "-af",
+             "silencedetect=noise=-35dB:d=0.18", "-f", "null", "-"],
+            capture_output=True, text=True, timeout=120)
+        starts = [float(x) for x in re.findall(r"silence_start: ([\d.]+)", r.stderr)]
+        ends = [float(x) for x in re.findall(r"silence_end: ([\d.]+)", r.stderr)]
+        mids = sorted((s + e) / 2 for s, e in zip(starts, ends) if e - s >= 0.18)
+        if not mids:
+            return durations
+        total = sum(durations)
+        bounds, acc = [], 0.0
+        for d in durations[:-1]:
+            acc += d
+            bounds.append(acc)
+        aligned, prev = [], 0.0
+        for i, b in enumerate(bounds):
+            window = min(2.5, 0.4 * min(durations[i], durations[i + 1]) + 0.8)
+            near = [m for m in mids if abs(m - b) <= window and m > prev + 0.8]
+            chosen = min(near, key=lambda m: abs(m - b)) if near else b
+            chosen = min(max(chosen, prev + 0.8), total - 0.8 * (len(bounds) - i))
+            aligned.append(chosen)
+            prev = chosen
+        out, prev = [], 0.0
+        for b in aligned + [total]:
+            out.append(b - prev)
+            prev = b
+        moved = sum(abs(a - b) for a, b in zip(out, durations))
+        print(f"🎯 محاذاة الشرائح على وقفات الصوت: {len(mids)} وقفة، "
+              f"إجمالي تصحيح {moved:.1f} ثانية")
+        return out
+    except Exception as e:
+        print(f"⚠️ محاذاة الوقفات فشلت ({e}) — التوقيت بأوزان النطق بس")
+        return durations
 
 
 # ====================== إنشاء الفيديو بالشرائح + الموسيقى ======================
@@ -873,6 +933,7 @@ def create_slideshow_video(slide_texts, audio_path, output_path, width, height,
         print(f"⏱️ مدة التعليق: {content_dur:.1f} ثانية ({content_dur/60:.2f} دقيقة)")
 
         durations = _slide_durations(slide_texts, content_dur)
+        durations = _align_durations_to_pauses(durations, audio_path)
         intro_d = 0.0 if is_shorts else INTRO_DURATION
         outro_d = 0.0 if is_shorts else OUTRO_DURATION
         date_str = datetime.now().strftime("%Y/%m/%d")

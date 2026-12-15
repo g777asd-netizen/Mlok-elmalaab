@@ -9,6 +9,7 @@ branding.py — الهوية البصرية الموحدة لقناة ملوك �
 """
 
 import os
+import re
 import requests
 import PIL.Image
 from PIL import ImageDraw, ImageFont, ImageFilter, ImageEnhance, features
@@ -65,6 +66,41 @@ def _word_color(word, accent_hi):
     if w in _HOT_WORDS:
         return BRAND["gold"]
     return BRAND["white"]
+
+
+# كلمات بتتشال في prepare_for_speech فمش بتتنطق أصلاً
+_UNSPOKEN_WORDS = {"لقد", "سوف", "إذ", "حيث"}
+# كلمات منطوقها مختلف الطول عن المعروض (مصرنة)
+_SPOKEN_LEN = {"الآن": 5, "حالياً": 5, "حاليا": 5, "لماذا": 3, "كيف": 4,
+               "ماذا": 3, "كثيراً": 3, "كثيرا": 3, "جداً": 3, "جدا": 3,
+               "أيضاً": 4, "أيضا": 4, "فقط": 2, "غداً": 4, "غدا": 4,
+               "أمس": 5, "الذين": 4, "الذي": 4, "التي": 4}
+
+
+def _spoken_word_weight(word):
+    """وزن توقيت الكلمة بزمن نطقها الفعلي مش طولها المعروض:
+    تشكيل ما بيتحسبش، الأرقام بتتنطق كلمات (4-1 = أربعة واحد)،
+    علامات الترقيم وقفات، وكلمات محذوفة في النطق وزنها شبه صفر."""
+    w = re.sub(r"[\u064B-\u0652\u0640]", "", word)
+    core = w.strip("،,.!؟?()«»\"':؛-")
+    if core in _UNSPOKEN_WORDS:
+        return 0.2
+    if core in _SPOKEN_LEN:
+        weight = float(_SPOKEN_LEN[core] + 2)
+    elif any(ch.isdigit() for ch in core):
+        # كل رقم بيتنطق كلمة (~٤ حروف) والنتيجة رقمين بينهم وقفة قصيرة
+        digits = sum(ch.isdigit() for ch in core)
+        weight = digits * 4.5 + 2
+        if "%" in core or "٪" in core:
+            weight += 6            # «في المية»
+    else:
+        weight = len(core) + 2.0
+    # وقفات الترقيم
+    if w.endswith(("،", "؛", ":")):
+        weight += 3.0
+    elif w.endswith((".", "!", "؟", "?")):
+        weight += 5.0
+    return weight
 
 
 def _is_breaking(title):
@@ -618,27 +654,42 @@ def create_thumbnail(title, out_path="thumbnail.png", width=1280, height=720,
         draw_anchored(draw, (int(width * 0.02) + bw + px, by0 + py), "عاجل", bf,
                       BRAND["white"], anchor="ra")
 
-    # نص سفلي: ٢-٥ كلمات، سطر أبيض وسطر أصفر/برتقالي بحد أسود سميك
-    stop = {"في", "من", "إلى", "على", "عن", "أن", "ما", "لا", "بعد", "قبل", "مع",
-            "هذا", "هذه", "التي", "الذي", "كان", "بين", "لدى", "عند", "ضد", "ملف"}
+    # نص سفلي: الجملة كاملة (مش مقصوصة) على سطرين متوازنين، سطر أبيض
+    # وسطر أصفر/برتقالي بحد أسود سميك، بهوامش أمان والخط بيصغر لحد
+    # ما النص كله يدخل جوه حدود الصورة بالحد بتاعه
     words = [w for w in title.replace(":", " ").split()
-             if w.strip("،,.!؟?") not in stop]
-    def _score(w):
-        c = _word_color(w, accent)
-        return 3 if c == FIRE else 2 if c == accent and accent != BRAND["gold"] else \
-            1 if c == BRAND["gold"] else 0
-    ranked = sorted(range(len(words)), key=lambda i: -_score(words[i]))
-    keep = sorted(ranked[:5]) if len(words) > 5 else list(range(len(words)))
-    key_words = [words[i] for i in keep] or words[:5]
-    half = (len(key_words) + 1) // 2
-    lines = [" ".join(key_words[:half]), " ".join(key_words[half:])]
+             if w.strip("،,.!؟?") and w.strip("،,.!؟?") != "ملف"]
+    if len(words) > 8:      # عناوين البوت أصلاً ≤٧ كلمات؛ ده سقف أمان بس
+        words = words[:8]
+    if len(words) <= 3:
+        lines = [" ".join(words)]
+    else:
+        # تقسيم متوازن: أقل فرق عرض بين السطرين
+        best = None
+        for cut in range(1, len(words)):
+            a, b = " ".join(words[:cut]), " ".join(words[cut:])
+            probe = get_font(int(height * 0.17), bold=True)
+            diff = abs(text_size(draw, a, probe)[0] - text_size(draw, b, probe)[0])
+            if best is None or diff < best[0]:
+                best = (diff, [a, b])
+        lines = best[1]
     lines = [ln for ln in lines if ln]
+    max_text_w = width * 0.88          # هامش أمان ٦٪ من كل ناحية
     size = int(height * 0.17)
-    while size > int(height * 0.06):
+    while size > int(height * 0.05):
         font = get_font(size, bold=True)
-        if all(text_size(draw, ln, font)[0] <= width * 0.94 for ln in lines):
+        stroke = max(4, size // 14)
+        # القياس بعد التشكيل وباحتساب الحد الأسود من الناحيتين
+        fits = True
+        for ln in lines:
+            t, kw = _ar(ln)
+            bbox = draw.textbbox((0, 0), t, font=font, stroke_width=stroke, **kw)
+            if bbox[2] - bbox[0] > max_text_w:
+                fits = False
+                break
+        if fits:
             break
-        size = int(size * 0.92)
+        size = int(size * 0.94)
     font = get_font(size, bold=True)
     line_h = int(size * 1.18)
     y = height - line_h * len(lines) - int(height * 0.035)
@@ -648,8 +699,11 @@ def create_thumbnail(title, out_path="thumbnail.png", width=1280, height=720,
     for li, ln in enumerate(lines):
         color = BRAND["white"] if li == 0 else (255, 190, 0)
         t, kw = _ar(ln)
-        bbox = draw.textbbox((0, 0), t, font=font, **kw)
+        bbox = draw.textbbox((0, 0), t, font=font,
+                             stroke_width=max(4, size // 14), **kw)
         x = width / 2 - (bbox[0] + bbox[2]) / 2
+        # ضمان الهامش: النص ما يلمسش الحواف أبداً
+        x = min(max(x, width * 0.04 - bbox[0]), width * 0.96 - bbox[2])
         draw.text((x, y - bbox[1]), t, font=font, fill=color + (255,),
                   stroke_width=max(4, size // 14), stroke_fill=(0, 0, 0, 255), **kw)
         y += line_h
@@ -773,7 +827,11 @@ class AnimatedScene:
 
     def __init__(self, slide_texts, durations, width, height, is_shorts,
                  title="", kicker="", date_str="", intro=0.0, outro=0.0, visuals=None, hero_image=None, hero_images=None,
-                 stock_clips=None):
+                 stock_clips=None, word_timings=None):
+        # word_timings اختياري: قائمة لكل شريحة من (بداية, نهاية) بالثواني
+        # نسبة لبداية الشريحة لكل كلمة — لما تتوفر (عينة edge-tts) الكابشن
+        # بيبقى متزامن حرفياً، ومن غيرها بنوزع بأوزان النطق داخل الشريحة
+        self.word_timings = word_timings
         ensure_fonts()
         import visuals as _vz
         self._vz = _vz
@@ -781,7 +839,7 @@ class AnimatedScene:
         self.plan = _vz.plan_scenes(len(slide_texts), self.vdata, title, is_shorts)
         if hero_image or hero_images:   # صور البطل تحل محل المشاهد العامة، ومشاهد البيانات تفضل
             self.plan = [k if (k in ('match', 'stats', 'player')
-                               or (len(slide_texts) >= 6 and i % 6 == 5)) else 'card'
+                               or (len(slide_texts) >= 7 and i % 6 == 5 and i < len(slide_texts) - 1)) else 'card'
                          for i, k in enumerate(self.plan)]  # مشهد فيكتور كل ٦ شرائح بس، والصور هي الأساس
         self.W, self.H = width, height
         self.is_shorts = is_shorts
@@ -964,7 +1022,7 @@ class AnimatedScene:
                 base = _word_layer(w, font, _word_color(w, self.accent))
                 act = _word_layer(w, font, BRAND["gold"], active=True, accent=self.accent)
                 words_meta.append((base, act, cursor - ww - (base.w - ww) / 2, y, li,
-                                   len(w) + 2))
+                                   _spoken_word_weight(w)))
                 cursor -= ww + space_w
             y += line_hs[li] + gap
         line_layers, positions = [], []
@@ -1093,20 +1151,31 @@ class AnimatedScene:
         gx = W * (0.5 if self.is_shorts else 0.14) - L["ghost"].w / 2 + (1 - pin) * 80 - pout * 80
         L["ghost"].put(frame, gx, H * 0.5 - L["ghost"].h / 2, op)
         L["card"].put(frame, cx + dx, cy + dy, op)
-        # كابشن حركي كلمة كلمة: توقيت تقريبي متناسب مع طول الكلمات داخل مدة الشريحة
+        # كابشن حركي كلمة كلمة: توقيتات حقيقية لو متوفرة، وإلا توزيع
+        # بأوزان زمن النطق على مدة الشريحة كاملة (من غير ضغط أول/آخر الشريحة)
         words = L["words"]
-        total_w = sum(m[5] for m in words) or 1
-        prog = min(max((lt - 0.15) / max(dur - 0.55, 0.1), 0.0), 0.999)
-        acc, active_idx = 0.0, len(words) - 1
-        for wi, m in enumerate(words):
-            acc += m[5] / total_w
-            if prog < acc:
-                active_idx = wi
-                break
+        active_idx = len(words) - 1
+        timings = None
+        if self.word_timings and i < len(self.word_timings):
+            timings = self.word_timings[i]
+        if timings and len(timings) == len(words):
+            active_idx = 0
+            for wi, (ws, _we) in enumerate(timings):
+                if lt >= ws:
+                    active_idx = wi
+        else:
+            total_w = sum(m[5] for m in words) or 1
+            prog = min(max(lt / max(dur, 0.1), 0.0), 0.999)
+            acc = 0.0
+            for wi, m in enumerate(words):
+                acc += m[5] / total_w
+                if prog < acc:
+                    active_idx = wi
+                    break
         for wi, (base, act, lx, ly, li, _w) in enumerate(words):
             lp = _ease_out((lt - 0.25 - 0.14 * li) / 0.5)
             lo = lp * (1 - pout)
-            layer = act if wi == active_idx and lt > 0.2 else base
+            layer = act if wi == active_idx else base
             layer.put(frame, cx + dx + lx, cy + dy + ly + (1 - lp) * H * 0.04, lo)
         # كابشن محروق أسفل الشاشة على شريط أسود شبه شفاف + كلمة ضخمة صفراء
         self._draw_caption(frame, words, active_idx, lt, op)
@@ -1157,19 +1226,19 @@ class AnimatedScene:
         while f.size > 14 and text_size(d, phrase, f)[0] > cw * 0.9:
             f = get_font(int(f.size * 0.92), bold=True)
         tw, th = text_size(d, phrase, f)
-        ch = int(th * 2.1)
+        ch = int(th * 2.4)
         x0, y0 = (W - cw) / 2, H * (0.10 if self.is_shorts else 0.08)
         _rr(d, [(x0, y0), (x0 + cw, y0 + ch)], radius=int(H * 0.02),
             fill=(250, 250, 247, int(242 * op)))
         # تظليل أصفر خلف العبارة المهمة (قلم تحديد)
         hx1 = x0 + cw * 0.95
-        _rr(d, [(hx1 - tw - 14, y0 + ch * 0.30), (hx1, y0 + ch * 0.30 + th * 1.25)],
+        _rr(d, [(hx1 - tw - 14, y0 + ch * 0.16), (hx1, y0 + ch * 0.16 + th * 1.25)],
             radius=int(th * 0.18), fill=(255, 224, 0, int(215 * op)))
-        draw_anchored(d, (hx1 - 7, y0 + ch * 0.30 + th * 0.08), phrase, f,
+        draw_anchored(d, (hx1 - 7, y0 + ch * 0.16 + th * 0.08), phrase, f,
                       (18, 20, 26), anchor="ra")
         src = self.kicker or CHANNEL_NAME_AR
         sf = get_font(int(W * (0.034 if self.is_shorts else 0.020)), bold=True)
-        draw_anchored(d, (hx1 - 7, y0 + ch * 0.74), src, sf,
+        draw_anchored(d, (hx1 - 7, y0 + ch * 0.80), src, sf,
                       (150, 30, 40), anchor="ra")
 
     def _draw_caption(self, frame, words, active_idx, lt, op):
@@ -1337,11 +1406,12 @@ class AnimatedScene:
 
 def build_animated_clip(slide_texts, durations, width, height, is_shorts,
                         title="", kicker="", date_str="", intro=0.0, outro=0.0, visuals=None, hero_image=None, hero_images=None,
-                        stock_clips=None):
+                        stock_clips=None, word_timings=None):
     """يرجع (VideoClip, المدة الكلية)"""
     from moviepy.editor import VideoClip
     scene = AnimatedScene(slide_texts, durations, width, height, is_shorts,
                           title=title, kicker=kicker, date_str=date_str,
                           intro=intro, outro=outro, visuals=visuals, hero_image=hero_image,
-                          hero_images=hero_images, stock_clips=stock_clips)
+                          hero_images=hero_images, stock_clips=stock_clips,
+                          word_timings=word_timings)
     return VideoClip(scene.frame_at, duration=scene.total), scene.total
