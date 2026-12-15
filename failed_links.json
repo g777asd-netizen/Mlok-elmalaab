@@ -1114,5 +1114,11 @@
         "source": "Google Trends مصر",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-14 21:37:56"
+    },
+    {
+        "link": "https://www.elwatannews.com/news/details/8398166",
+        "source": "أخبار بينج",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-15 06:54:39"
     }
 ]
