@@ -5,7 +5,7 @@ trending.py — رصد المواضيع الترندية في كرة القدم
 - يقرأ خلاصة Google Trends اللحظية (realtime RSS) لمصر أولاً ثم السعودية
 - يفلتر المواضيع بالكلمات المفتاحية الكروية (تمرر من youtube_arabic)
 - لكل موضوع ترندي يجلب المصادر الإخبارية المرتبطة به (عناوين + روابط)
-- يجلب نص أفضل مقالين ليستخدمهما الـ LLM كأساس للسكريبت (نص فقط — لا صور إطلاقاً)
+- يجلب نص أفضل مقالين للسكريبت + صورة المقال الرئيسة (og:image) لطبقة البطل البصرية
 - منع التكرار: مفتاح trend:<slug> وروابط المقالات تتسجل في history.json
 """
 
@@ -134,17 +134,72 @@ def _matches(text, keywords, blacklist):
     return False
 
 
-def fetch_article_text(url):
-    """جلب نص مقال فقط (بلا أي صور) — لاستخدامه كمصدر معلومات"""
+def extract_og_image(soup, page_url):
+    """صورة المقال الرئيسة الرسمية (og:image ثم twitter:image) كرابط مطلق"""
+    from urllib.parse import urljoin
+    for attrs in ({'property': 'og:image'}, {'name': 'twitter:image'},
+                  {'property': 'twitter:image'}):
+        tag = soup.find('meta', attrs=attrs)
+        if tag and (tag.get('content') or '').strip():
+            return urljoin(page_url, tag['content'].strip().replace('\\', '/'))
+    return None
+
+
+_IMG_SKIP = ('logo', 'icon', 'avatar', 'banner', 'sprite', 'placeholder',
+             'default', 'socialshare', 'advert', '/ads/', 'tracking', 'pixel')
+
+
+def extract_article_images(soup, page_url, limit=6):
+    """صور المقال نفسه: الرئيسة (og:image) أولاً ثم صور المحتوى،
+    مع استبعاد الشعارات/الأيقونات/الإعلانات قدر الإمكان"""
+    from urllib.parse import urljoin
+    out = []
+    og = extract_og_image(soup, page_url)
+    if og:
+        out.append(og)
+    for img in soup.find_all('img'):
+        src = (img.get('data-src') or img.get('data-original') or
+               img.get('src') or '').strip()
+        if not src and img.get('srcset'):
+            parts = [p.strip().split(' ')[0] for p in img['srcset'].split(',') if p.strip()]
+            src = parts[-1] if parts else ''
+        if not src or src.startswith('data:'):
+            continue
+        low = src.lower()
+        if any(k in low for k in _IMG_SKIP):
+            continue
+        try:
+            w = int(str(img.get('width') or 0).rstrip('px'))
+            h = int(str(img.get('height') or 0).rstrip('px'))
+            if (w and w < 400) or (h and h < 220):
+                continue
+        except ValueError:
+            pass
+        full = urljoin(page_url, src.replace('\\', '/'))
+        if full not in out:
+            out.append(full)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def fetch_article(url):
+    """جلب (نص المقال، رابط صورته الرئيسة og:image أو None)"""
     try:
         resp = requests.get(url, headers=HEADERS, timeout=10)
         from bs4 import BeautifulSoup
         soup = BeautifulSoup(resp.content, 'html.parser')
         paragraphs = soup.find_all('p')
         text = " ".join(p.get_text().strip() for p in paragraphs if len(p.get_text().strip()) > 30)
-        return text if len(text) >= MIN_ARTICLE_CHARS else None
+        if len(text) < MIN_ARTICLE_CHARS:
+            return None, None
+        return text, extract_article_images(soup, url)
     except Exception:
-        return None
+        return None, None
+
+
+def fetch_article_text(url):
+    return fetch_article(url)[0]
 
 
 def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
@@ -187,7 +242,7 @@ def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
                 continue
             if is_duplicate_title(news['title'], history_links):
                 continue
-            text = fetch_article_text(url)
+            text, image_urls = fetch_article(url)
             if text and any(text[:200] == a['text'][:200] for a in articles):
                 continue
             if text:
@@ -196,6 +251,8 @@ def _try_trend_set(label, trends, history_links, keywords, blacklist, start):
                     'url': url,
                     'source': news.get('source') or 'مصدر إخباري',
                     'text': text,
+                    'image_url': image_urls[0] if image_urls else None,
+                    'image_urls': image_urls or [],
                 })
 
         if not articles:
@@ -254,3 +311,67 @@ def find_trending_topic(history_links, keywords, blacklist, get_service=None):
 
     print("😴 لا يوجد موضوع كروي ترندي جديد حالياً")
     return None
+
+
+def _image_key(url):
+    """مفتاح تقريبي لمنع تكرار نفس الصورة بأحجام/روابط مختلفة"""
+    import os
+    from urllib.parse import urlparse, unquote
+    path = unquote(urlparse(url).path).lower()
+    stem = os.path.splitext(os.path.basename(path))[0]
+    stem = re.sub(r'[-_](xlarge|large|wide|thumb|medium|small|\d+x\d+).*$', '', stem)
+    return stem[:48]
+
+
+def collect_cross_source_images(title, existing_urls, limit=6, time_budget=45):
+    """جمع صور نفس الخبر من مصادر أخرى تغطي نفس الموضوع (Google/Bing News).
+    يرجع [(رابط الصورة، اسم المصدر)] فريدة، بحد زمني قصير، والفشل = قائمة فاضية."""
+    import time as _time
+    start = _time.time()
+    seen = {_image_key(u) for u in (existing_urls or [])}
+    out = []
+    stop = {"في", "من", "إلى", "على", "عن", "أن", "ما", "لا", "بعد", "قبل", "مع",
+            "هذا", "هذه", "التي", "الذي", "كان", "بين", "لدى", "عند", "ضد", "ملف"}
+    words = [w.strip("،,.!؟?") for w in (title or "").split()
+             if w.strip("،,.!؟?") not in stop]
+    query = " ".join(words[:6])
+    if not query:
+        return out
+    try:
+        import sources_extra
+        items = []
+        try:
+            items += sources_extra.google_news_rss(query, 'ar', 'EG', 3)
+        except Exception:
+            pass
+        if _time.time() - start < time_budget:
+            try:
+                items += sources_extra.bing_news_rss(query)
+            except Exception:
+                pass
+    except Exception:
+        return out
+    from bs4 import BeautifulSoup
+    for it in items:
+        if len(out) + len(existing_urls or []) >= limit:
+            break
+        if _time.time() - start > time_budget:
+            break
+        try:
+            url = it.get('url') or ''
+            if 'news.google.com' in url:
+                url = sources_extra.resolve_news_url(url)
+            if not url or not url.startswith('http'):
+                continue
+            resp = requests.get(url, headers=HEADERS, timeout=8)
+            soup = BeautifulSoup(resp.content, 'html.parser')
+            for img_url in extract_article_images(soup, url, limit=2):
+                key = _image_key(img_url)
+                if key in seen:
+                    continue
+                seen.add(key)
+                out.append((img_url, it.get('source') or 'مصدر إخباري'))
+                break   # صورة واحدة من كل مصدر للتنوع
+        except Exception:
+            continue
+    return out
