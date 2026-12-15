@@ -46,7 +46,7 @@ from llm_utils import groq_models, gemini_models, groq_json, gemini_json, is_dea
 from script_review import gemini_review
 from visuals import validate_visuals
 from trending import find_trending_topic, trend_slug, title_fingerprint, is_duplicate_title
-from topic_filter import is_service_topic, script_hard_problems
+from topic_filter import is_service_topic, script_hard_problems, language_problems
 import sources_extra
 from music_bed import render_music_bed
 
@@ -720,6 +720,13 @@ def generate_ai_content(article):
             if not isinstance(content, dict) or not content.get('video_script') or not content.get('shorts_script'):
                 raise ValueError("JSON ناقص (مفيش سكريبت)")
 
+            # فحص لغة على المخرج الخام قبل أي تنظيف: عنوان/وصف/سكربت
+            # إنجليزي يترفض فورًا (التنظيف كان بيشيل الحروف اللاتينية
+            # وبيخفي المشكلة). مفيش نشر بإنجليزي على قناة عربية.
+            _lang = language_problems(content)
+            if _lang:
+                print(f"🚫 محتوى مش عربي من {provider}/{model}: {_lang} - تجربة الموديل التالي")
+                continue
             content['video_title'] = clean_text_strict(content.get('video_title', ''))
             # تدقيق مصري + أرقام بالكلمات + فحص المشاكل قبل التنظيف
             for _k in ("video_script", "shorts_script"):
