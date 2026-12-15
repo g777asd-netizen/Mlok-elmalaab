@@ -9,7 +9,7 @@ import sys
 import time
 import pickle
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 import PIL.Image
 from PIL import ImageOps, ImageFilter, ImageDraw, ImageFont
@@ -237,6 +237,59 @@ def save_next_video_type(next_type):
     with open(ROTATION_FILE, 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False, indent=4)
     print(f"🔁 التشغيلة القادمة: {'موضوع ترندي' if next_type == 'trending' else 'خبر من مصدر'}")
+
+
+# ====================== حارس الـ cron الاحتياطي ======================
+# الـ workflow فيه جدولة احتياطية (schedule) بعد الميعاد الأساسي بـ23 دقيقة،
+# لكن GitHub بيأخرها أحيانًا ساعات فبتتحول لتشغيلة نشر زيادة.
+# الحارس ده بيشتغل جوه الكود (لأن تعديل ملف الـ workflow نفسه مش متاح)
+# وبيتخطى التشغيلة المجدولة المتأخرة أو القريبة من تشغيلة سابقة.
+# التشغيل اليدوي/الخارجي (workflow_dispatch) والمحلي ميتأثروش إطلاقًا.
+BACKUP_SLOTS_UTC = [(10, 23), (15, 23), (19, 23), (21, 53)]
+BACKUP_WINDOW_MINUTES = 90
+BACKUP_MIN_GAP_MINUTES = 180
+
+
+def scheduled_backup_skip_reason(now_utc, event_name, last_updated_utc):
+    """سبب تخطي التشغيلة المجدولة الاحتياطية، أو None لو تكمل عادي."""
+    if event_name != 'schedule':
+        return None
+    nearest = min(
+        abs((now_utc - now_utc.replace(hour=h, minute=m, second=0, microsecond=0)).total_seconds())
+        for h, m in BACKUP_SLOTS_UTC
+    ) / 60
+    if nearest > BACKUP_WINDOW_MINUTES:
+        return (f"الوقت الحالي {now_utc.strftime('%H:%M')} UTC بعيد {nearest:.0f} دقيقة "
+                f"عن أقرب ميعاد احتياطي مقصود (الحد {BACKUP_WINDOW_MINUTES} دقيقة)")
+    if last_updated_utc is not None:
+        gap = (now_utc - last_updated_utc).total_seconds() / 60
+        if 0 <= gap < BACKUP_MIN_GAP_MINUTES:
+            return (f"آخر تشغيلة مسجلة من {gap:.0f} دقيقة بس "
+                    f"(الحد الأدنى {BACKUP_MIN_GAP_MINUTES} دقيقة)")
+    return None
+
+
+def _last_state_update_utc():
+    """آخر تحديث مسجل في rotation_state.json (وقت UTC على الـ runner) أو None."""
+    try:
+        with open(ROTATION_FILE, 'r', encoding='utf-8') as f:
+            raw = json.load(f).get('updated_at')
+        return datetime.strptime(raw, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except Exception:
+        return None
+
+
+def backup_cron_guard():
+    """True لو التشغيلة الحالية مجدولة احتياطية ولازم تتخطى من غير نشر."""
+    reason = scheduled_backup_skip_reason(
+        datetime.now(timezone.utc),
+        os.environ.get('GITHUB_EVENT_NAME', ''),
+        _last_state_update_utc(),
+    )
+    if reason:
+        print(f"⏭️ تخطي التشغيلة المجدولة الاحتياطية من غير نشر: {reason}")
+        return True
+    return False
 
 
 # ====================== نظام ترتيب المصادر (محسن) ======================
@@ -1184,6 +1237,9 @@ async def main():
     print(f"🕐 الوقت: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     print(f"📊 عدد المصادر: {len(SOURCES)}")
     print("=" * 60)
+
+    if backup_cron_guard():
+        return
 
     ensure_fonts()
 
