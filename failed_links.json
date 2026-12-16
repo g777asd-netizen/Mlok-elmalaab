@@ -1168,5 +1168,11 @@
         "source": "أخبار بينج",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-16 10:38:14"
+    },
+    {
+        "link": "https://ajel.sa/sports/07hkwqkh3",
+        "source": "Google Trends مصر",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-16 15:22:27"
     }
 ]
