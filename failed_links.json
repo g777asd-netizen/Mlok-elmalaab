@@ -1162,5 +1162,11 @@
         "source": "أخبار بينج",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-16 09:45:07"
+    },
+    {
+        "link": "https://www.almasryalyoum.com/news/details/4425782",
+        "source": "أخبار بينج",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-16 10:38:14"
     }
 ]
