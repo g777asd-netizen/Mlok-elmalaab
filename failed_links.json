@@ -1204,5 +1204,11 @@
         "source": "أخبار بينج",
         "reason": "فشل رفع الفيديو لفيسبوك",
         "failed_at": "2026-12-17 21:43:34"
+    },
+    {
+        "link": "https://www.teamtalk.com/manchester-united/man-utd-backed-sign-striker-alexander-sorloth-destroyed-laliga-flopped-premier-league",
+        "source": "TeamTalk",
+        "reason": "فشل رفع الفيديو لفيسبوك",
+        "failed_at": "2026-12-18 10:19:08"
     }
 ]
